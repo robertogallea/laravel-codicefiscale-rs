@@ -151,7 +151,7 @@ Behaviour matches PHP `robertogallea/laravel-codicefiscale`, proven by a golden 
 
 | Release | PHP version | PHP commit |
 |---|---|---|
-| 0.1.x | 3.2.0 | `62ef7c0a13d604089e7a636da27129c1a9d80fc3` |
+| 0.1.x | 3.3.0 | `a66afc919befbb6b8e5a038d39ee76759959687c` |
 
 Differences from PHP are listed in the [repository README](https://github.com/robertogallea/laravel-codicefiscale-rs#readme).
 

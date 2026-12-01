@@ -13,11 +13,11 @@ Start with the adapter README if you use Laravel for Rust, and with the core REA
 
 ## Parity with PHP
 
-Behaviour matches PHP `robertogallea/laravel-codicefiscale` **3.2.0**, commit `62ef7c0a13d604089e7a636da27129c1a9d80fc3`, the version recorded in the header of the golden corpus in `tests/golden/`. Every corpus case is asserted by the Rust tests (ADR-0009); regenerating the corpus from PHP is the only way to change what parity means. The core is released independently of the Laravel for Rust beta, so a framework change only forces an adapter release.
+Behaviour matches PHP `robertogallea/laravel-codicefiscale` **3.3.0**, commit `a66afc919befbb6b8e5a038d39ee76759959687c`, the version recorded in the header of the golden corpus in `tests/golden/`. Every corpus case is asserted by the Rust tests (ADR-0009); regenerating the corpus from PHP is the only way to change what parity means. The core is released independently of the Laravel for Rust beta, so a framework change only forces an adapter release.
 
 | Release | PHP version | PHP commit |
 |---|---|---|
-| 0.1.x (both crates) | 3.2.0 | `62ef7c0a13d604089e7a636da27129c1a9d80fc3` |
+| 0.1.x (both crates) | 3.3.0 | `a66afc919befbb6b8e5a038d39ee76759959687c` |
 
 ### Differences from PHP
 
