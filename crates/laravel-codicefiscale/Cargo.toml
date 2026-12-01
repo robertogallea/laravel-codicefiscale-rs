@@ -8,3 +8,15 @@ repository.workspace = true
 rust-version = "1.99"
 
 [dependencies]
+codicefiscale = { path = "../codicefiscale", features = ["sources"] }
+# No default features: the adapter needs neither Inertia nor MiniJinja, and
+# never a database (the dataset is a file, not a table).
+laravel-rust = { version = "0.1.2", default-features = false }
+jiff = { version = "0.2", default-features = false }
+tracing = "0.1"
+
+[dev-dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tempfile = "3"
+tracing-subscriber = { version = "0.3", features = ["fmt"] }

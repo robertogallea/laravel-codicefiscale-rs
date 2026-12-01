@@ -7,7 +7,7 @@ This is a Cargo workspace with two crates (ADR-0008):
 | Crate | Purpose |
 |---|---|
 | `codicefiscale` | Framework-agnostic core. No framework dependency; builds for `wasm32-unknown-unknown`. |
-| `laravel-codicefiscale` | Adapter for Laravel for Rust. Empty for now. |
+| `laravel-codicefiscale` | Adapter for Laravel for Rust (`laravel-rust` 0.1.x, a beta): service provider, config and validation rule so far. |
 
 ## Parity target
 
@@ -128,3 +128,38 @@ let cf: CodiceFiscale = CodiceFiscaleFaker::with_reference_date(date(2026, 12, 1
 Core: 1.85, the first release with edition 2024 (found by trying 1.84, which cannot parse the manifest, and 1.85, which builds and passes the tests; adding `jiff` and `serde` did not raise it, nor did the `sources` feature with `csv` and `calamine` 0.35, nor `fake` 5.1 with `rand` 0.10, as `cargo +1.85 check --all-features` confirms; `fake` declares 1.63 itself). Adapter: 1.99, the framework's. Both are checked in CI.
 
 Domain terms are defined in [`CONTEXT.md`](CONTEXT.md); decisions are in [`docs/adr`](docs/adr).
+
+## Laravel for Rust adapter
+
+`laravel-codicefiscale` needs Rust 1.99 (the framework's) and builds on `laravel-rust` 0.1.x without its default features. Laravel for Rust has no package auto-discovery, so add the provider by hand:
+
+```rust,ignore
+use laravel::Application;
+use laravel_codicefiscale::{CodiceFiscaleRule, CodiceFiscaleServiceProvider};
+
+Application::configure()
+    .with_providers(|providers| {
+        providers.add(CodiceFiscaleServiceProvider);
+    })
+    .run();
+
+#[laravel::input]
+struct Registration {
+    #[validate(required, CodiceFiscaleRule::new())]
+    codice_fiscale: String,
+}
+```
+
+The provider loads the birthplace dataset file once, at boot. Without one the app still boots and logs a warning, and every code fails with `unknown_birth_place` (the file is built by the `codice-fiscale:update-places` command, still to come). The adapter never touches the app's database.
+
+Config section `CodiceFiscaleConfig`, read from the environment:
+
+| Variable | Default |
+|---|---|
+| `CODICEFISCALE_DATASET_PATH` | `storage/codicefiscale/places.json` |
+| `CODICEFISCALE_MAX_AGE` | `120` |
+| `CODICEFISCALE_LOCALE` | `en` (`en` or `it`) |
+| `CODICEFISCALE_MESSAGE_<KEY>` | built-in message; keys `INVALID_FORMAT`, `INVALID_CHECKSUM`, `INVALID_DATE`, `UNKNOWN_BIRTH_PLACE`, `BIRTH_PLACE_NOT_ATTRIBUTABLE`, `MISMATCH` |
+| `CODICEFISCALE_SOURCE_MUNICIPALITIES`, `_SUPPRESSED_MUNICIPALITIES`, `_COUNTRIES`, `_HISTORICAL_COUNTRIES` | the PHP package's URLs |
+
+Messages come in English and Italian (ADR-0013) and use `:attribute`. A framework rule returns a single message, so when a code fails several checks the rule's message holds one sentence per failure, in the core's order. The reference date is today's UTC date from the framework's clock.
