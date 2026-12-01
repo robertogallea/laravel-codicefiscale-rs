@@ -136,6 +136,7 @@ Domain terms are defined in [`CONTEXT.md`](CONTEXT.md); decisions are in [`docs/
 ```rust,ignore
 use laravel::Application;
 use laravel_codicefiscale::{CodiceFiscaleRule, CodiceFiscaleServiceProvider};
+// CodiceFiscaleMatchRule: see "Matching against other input fields"
 
 Application::configure()
     .with_providers(|providers| {
@@ -164,7 +165,31 @@ Config section `CodiceFiscaleConfig`, read from the environment:
 | `CODICEFISCALE_RELOAD_INTERVAL` | `10` (seconds between checks for a replaced dataset file; `0` turns them off) |
 | `CODICEFISCALE_SOURCE_MUNICIPALITIES`, `_SUPPRESSED_MUNICIPALITIES`, `_COUNTRIES`, `_HISTORICAL_COUNTRIES` | the PHP package's URLs |
 
-Messages come in English and Italian (ADR-0013) and use `:attribute`. A framework rule returns a single message, so when a code fails several checks the rule's message holds one sentence per failure, in the core's order. The reference date is today's UTC date from the framework's clock.
+### Matching against other input fields
+
+To reject a code that belongs to someone else, add one `CodiceFiscaleMatchRule` entry per sibling field next to `CodiceFiscaleRule`; the argument is the sibling's name in your input:
+
+```rust,ignore
+#[laravel::input]
+struct Registration {
+    #[validate(
+        required,
+        CodiceFiscaleRule::new(),
+        CodiceFiscaleMatchRule::first_name("nome"),
+        CodiceFiscaleMatchRule::last_name("cognome"),
+        CodiceFiscaleMatchRule::birth_date("data_nascita"),
+        CodiceFiscaleMatchRule::birth_place("luogo_nascita"),
+        CodiceFiscaleMatchRule::gender("sesso")
+    )]
+    codice_fiscale: String,
+    nome: Option<String>,
+    // ...
+}
+```
+
+Each field that does not match gives its own `mismatch` message, with `:attribute` (the codice fiscale field's label) and `:field` (the sibling's name, as in PHP). The entries are separate because a framework rule returns one message per entry; that is why this is not a builder on `CodiceFiscaleRule` (which could only join the sentences into one). A sibling that is absent, not a string, blank or unreadable is skipped, not a mismatch: a birth date is `YYYY-MM-DD` (a trailing time is ignored), a birthplace is a `BirthPlaceCode`, a gender is `M` or `F` in any case. An invalid codice fiscale reports its own failures through `CodiceFiscaleRule` and matching is skipped. The comparison is the core `Matcher` with the configured maximum age and the framework clock's date.
+
+Messages come in English and Italian (ADR-0013) and use `:attribute`. `CodiceFiscaleRule` returns a single message, so when a code fails several checks its message holds one sentence per failure, in the core's order. The reference date is today's UTC date from the framework's clock.
 
 ### Updating the birthplace data
 

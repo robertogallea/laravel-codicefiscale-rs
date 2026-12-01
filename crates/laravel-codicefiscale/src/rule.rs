@@ -18,7 +18,9 @@ use crate::places::BirthPlaces;
 /// The framework's custom rules return one message per rule. When a code has
 /// several failures (PHP reports one message for each), this rule's single
 /// message holds all of them, each in the configured locale, separated by a
-/// space.
+/// space. To compare the code with sibling input fields, add one
+/// [`CodiceFiscaleMatchRule`](crate::CodiceFiscaleMatchRule) entry per field:
+/// separate entries are separate messages.
 #[derive(Debug, Clone, Default)]
 pub struct CodiceFiscaleRule {}
 
@@ -64,10 +66,7 @@ impl ValidationRule for CodiceFiscaleRule {
 
         let mut messages: Vec<String> = Vec::new();
         for key in keys {
-            let template = config
-                .messages
-                .get(&key)
-                .map_or_else(|| key.template(config.locale).to_owned(), Clone::clone);
+            let template = template(config, key);
             if let RuleError::Invalid(message) = field.reject(Message::new(template))
                 && messages.last() != Some(&message)
             {
@@ -76,4 +75,13 @@ impl ValidationRule for CodiceFiscaleRule {
         }
         Err(RuleError::invalid(messages.join(" ")))
     }
+}
+
+/// The message template for `key`: the config override, else the built-in one
+/// in the configured locale.
+pub(crate) fn template(config: &CodiceFiscaleConfig, key: MessageKey) -> String {
+    config
+        .messages
+        .get(&key)
+        .map_or_else(|| key.template(config.locale).to_owned(), Clone::clone)
 }

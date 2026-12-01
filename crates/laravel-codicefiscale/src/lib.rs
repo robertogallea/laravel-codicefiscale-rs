@@ -21,6 +21,7 @@
 mod command;
 mod config;
 mod download;
+mod match_rule;
 mod messages;
 mod places;
 mod provider;
@@ -28,6 +29,7 @@ mod rule;
 
 pub use command::UpdatePlaces;
 pub use config::{CodiceFiscaleConfig, Locale, ParseLocaleError, Sources};
+pub use match_rule::CodiceFiscaleMatchRule;
 pub use messages::MessageKey;
 pub use places::BirthPlaces;
 pub use provider::{CodiceFiscaleServiceProvider, RELOAD_TICK};
