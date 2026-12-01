@@ -18,6 +18,9 @@ pub mod checksum;
 mod codice_fiscale;
 mod dataset;
 mod gender;
+mod generator;
+mod matcher;
+mod name;
 mod omocodia;
 mod parser;
 mod place_name;
@@ -31,6 +34,9 @@ pub use checksum::CheckCharacterError;
 pub use codice_fiscale::{CodiceFiscale, ParseCodiceFiscaleError};
 pub use dataset::{BirthPlaceDataset, DatasetError, DatasetHeader, FORMAT_VERSION};
 pub use gender::Gender;
+pub use generator::{GenerationError, Generator, Person};
+pub use matcher::{MatchResult, Matcher, PartialPerson, PersonField};
+pub use name::{ItalianNameNormalizer, NameEncoder, NameNormalizer};
 pub use omocodia::{OMOCODIA_POSITIONS, OmocodiaPositions};
 pub use parser::{
     BirthDateResolutionContext, BirthDateResolver, DefaultBirthDateResolver, ParsedCodiceFiscale,

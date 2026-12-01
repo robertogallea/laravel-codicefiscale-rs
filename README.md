@@ -56,6 +56,30 @@ assert_eq!(names, ["invalid_checksum", "unknown_birth_place"]);
 
 When neither candidate year is plausible there is no birth date. A birthplace code attributable for only one candidate decides the tie.
 
+## Generating and matching
+
+`Generator` needs no birthplace data. Names are cleaned by a `NameNormalizer` (accents, apostrophes, spaces; `ItalianNameNormalizer` by default), and a name with no letters encodes as `XXX`, as in PHP. The only generation error is an invalid birthplace code, plus a birth year before 0.
+
+`Matcher` decodes through a `Parser`, so it shares that parser's repository and reference date. A `PartialPerson` field that is absent is skipped, not compared; the result lists matched, mismatched and skipped `PersonField`s (`as_str()` gives `last_name`, `first_name`, `birth_date`, `birth_place`, `gender`).
+
+```rust
+use std::sync::Arc;
+use codicefiscale::{
+    BirthPlaceRepository, Gender, Generator, InMemoryBirthPlaceRepository, Matcher, PartialPerson,
+};
+use jiff::civil::date;
+
+let cf = Generator::new().generate_from_parts("Mario", "Rossi", date(1995, 5, 5), Gender::Male, "F205")?;
+assert_eq!(cf.as_str(), "RSSMRA95E05F205Z");
+
+let repository: Arc<dyn BirthPlaceRepository> = Arc::new(InMemoryBirthPlaceRepository::default());
+let result = Matcher::new(repository, date(2026, 12, 1))
+    .compare(&cf, PartialPerson::new().first_name("Luigi").gender(Gender::Male));
+assert_eq!(result.mismatched().iter().map(|f| f.as_str()).collect::<Vec<_>>(), ["first_name"]);
+assert!(!result.matches());
+# Ok::<(), codicefiscale::GenerationError>(())
+```
+
 ## Building a birthplace dataset (`sources` feature)
 
 Birthplace data is never bundled (ADR-0001). With the optional `sources` feature the core turns the downloaded ANPR, ISTAT and MAECI files into a dataset, with no network I/O: you download the bytes, the core parses and merges them.
@@ -76,7 +100,7 @@ ANPR wins a code over ISTAT's suppressed comuni; ISTAT's historical countries wi
 
 ## Tests
 
-`cargo test --workspace`. The core's tests that need `sources` get it from a self-referencing dev-dependency in `crates/codicefiscale/Cargo.toml`, so a plain `cargo test` runs them (a `required-features` setting would skip them silently); dev-dependencies never reach a normal build. The golden harness lives in the core crate at `crates/codicefiscale/tests/golden_structural.rs` and reads `tests/golden/structural.json` from the workspace root through `CARGO_MANIFEST_DIR`, so the corpus stays where ADR-0009 puts it. The sections of `tests/golden/domain.json` (`dataset`, `birthplaces`, `name_search`, `parsing`, `validation`) run in `golden_domain.rs` against a dataset built from the PHP fixtures in `tests/golden/fixtures/`, which must equal the corpus's `dataset` section record by record. Hand-ported PHP unit tests are in `crates/codicefiscale/tests/php_ported.rs`, `birthplace_ported.rs` and, for the importers, `sources_ported.rs`.
+`cargo test --workspace`. The core's tests that need `sources` get it from a self-referencing dev-dependency in `crates/codicefiscale/Cargo.toml`, so a plain `cargo test` runs them (a `required-features` setting would skip them silently); dev-dependencies never reach a normal build. The golden harness lives in the core crate at `crates/codicefiscale/tests/golden_structural.rs` and reads `tests/golden/structural.json` from the workspace root through `CARGO_MANIFEST_DIR`, so the corpus stays where ADR-0009 puts it. The sections of `tests/golden/domain.json` (`dataset`, `birthplaces`, `name_search`, `parsing`, `validation`, `generation`, `matching`) run in `golden_domain.rs` against a dataset built from the PHP fixtures in `tests/golden/fixtures/`, which must equal the corpus's `dataset` section record by record. Hand-ported PHP unit tests are in `crates/codicefiscale/tests/php_ported.rs`, `birthplace_ported.rs`, `parser_ported.rs`, `validator_ported.rs`, `name_ported.rs`, `generator_ported.rs`, `matcher_ported.rs` and, for the importers, `sources_ported.rs`. Every generated corpus code, and a loop of generated persons, must pass the `Validator` (a synthetic era stands in for codes such as `F205` that the sample fixtures lack). The corpus's `1995-04-31` matching date is a PHP overflow into 1995-05-01, which a civil date cannot hold, so the harness applies that overflow before calling the API.
 
 ## Minimum supported Rust version
 

@@ -1,5 +1,5 @@
 //! Runs the sections of the domain golden corpus (`dataset`, `birthplaces`,
-//! `name_search`, `parsing`, `validation`) against the public API (ADR-0009).
+//! `name_search`, `parsing`, `validation`, `generation`, `matching`) against the public API (ADR-0009).
 //!
 //! The corpus lives at `tests/golden/domain.json` in the workspace root and is
 //! exported from the PHP package; it is never edited by hand. The repository
@@ -14,9 +14,11 @@ use std::sync::Arc;
 
 use codicefiscale::{
     BirthPlace, BirthPlaceCode, BirthPlaceDataset, BirthPlaceRepository, CodiceFiscale,
-    DefaultBirthDateResolver, InMemoryBirthPlaceRepository, Parser, ValidationError, Validator,
+    DefaultBirthDateResolver, Gender, GenerationError, Generator, InMemoryBirthPlaceRepository,
+    Matcher, Parser, PartialPerson, PersonField, ValidationError, Validator,
 };
-use jiff::civil::Date;
+use jiff::ToSpan;
+use jiff::civil::{Date, date as civil_date};
 use serde_json::{Value, json};
 
 fn corpus() -> Value {
@@ -352,5 +354,228 @@ fn validation() {
         let label = format!("{input:?} (reference date {})", case["reference_date"]);
         assert_eq!(errors, expected, "errors, {label}");
         assert_eq!(json!(result.is_valid()), case["valid"], "valid, {label}");
+    }
+}
+
+fn gender_of(value: &Value) -> Gender {
+    match value.as_str().expect("gender string") {
+        "M" => Gender::Male,
+        "F" => Gender::Female,
+        other => panic!("unknown gender {other}"),
+    }
+}
+
+#[test]
+fn generation() {
+    let corpus = corpus();
+    let cases = section(&corpus, "generation");
+    assert_eq!(cases.len(), 59);
+    let generator = Generator::new();
+    let (mut generated, mut rejected) = (0, 0);
+    for case in &cases {
+        let result = generator.generate_from_parts(
+            case["first_name"].as_str().unwrap(),
+            case["last_name"].as_str().unwrap(),
+            date_of(&case["birth_date"]),
+            gender_of(&case["gender"]),
+            case["birth_place"].as_str().unwrap(),
+        );
+        let label = format!("{case}");
+        match (case["code"].as_str(), case["error"].as_str()) {
+            (Some(code), None) => {
+                assert_eq!(result.expect(&label).as_str(), code, "{label}");
+                generated += 1;
+            }
+            (None, Some("InvalidBirthPlaceCodeException")) => {
+                assert!(
+                    matches!(result, Err(GenerationError::InvalidBirthPlaceCode(_))),
+                    "{label}"
+                );
+                rejected += 1;
+            }
+            other => panic!("unexpected corpus case {other:?}"),
+        }
+    }
+    assert_eq!((generated, rejected), (53, 6));
+}
+
+/// The corpus's PHP `DateTimeImmutable` lets a day overflow its month
+/// (`1995-04-31` is 1995-05-01); `jiff` civil dates cannot, so that
+/// overflow is reproduced here before the date reaches the Rust API.
+fn date_of(value: &Value) -> Date {
+    let text = value.as_str().expect("date string");
+    if let Ok(date) = text.parse() {
+        return date;
+    }
+    let mut parts = text.splitn(3, '-').map(|p| p.parse::<i32>().unwrap());
+    let (y, m, d) = (
+        parts.next().unwrap(),
+        parts.next().unwrap(),
+        parts.next().unwrap(),
+    );
+    civil_date(i16::try_from(y).unwrap(), i8::try_from(m).unwrap(), 1)
+        .checked_add((i64::from(d) - 1).days())
+        .expect("overflowed date")
+}
+
+/// The fixture repository plus, for each of `codes` it does not know (the
+/// sample fixtures lack e.g. `F205`), a synthetic open-ended domestic era, so
+/// the validator is judging structure and dates rather than the sample's gaps.
+fn repository_covering<'a>(
+    codes: impl IntoIterator<Item = &'a str>,
+) -> Arc<dyn BirthPlaceRepository> {
+    let known = repository();
+    let mut places: Vec<BirthPlace> = built_dataset().places().cloned().collect();
+    let mut added: Vec<&str> = Vec::new();
+    for code in codes {
+        let parsed: BirthPlaceCode = code.parse().unwrap();
+        if known.eras(&parsed).is_empty() && !added.contains(&code) {
+            added.push(code);
+            places.push(BirthPlace::Domestic {
+                code: parsed,
+                name: "SYNTHETIC".to_owned(),
+                province: "XX".to_owned(),
+                istat_code: None,
+                valid_from: civil_date(1861, 3, 17),
+                valid_to: None,
+            });
+        }
+    }
+    Arc::new(InMemoryBirthPlaceRepository::new(places))
+}
+
+#[test]
+fn every_generated_corpus_code_passes_the_validator() {
+    let corpus = corpus();
+    let cases = section(&corpus, "generation");
+    let repository = repository_covering(
+        cases
+            .iter()
+            .filter_map(|c| c["code"].as_str().map(|code| &code[11..15])),
+    );
+    let mut checked = 0;
+    for case in &cases {
+        let Some(code) = case["code"].as_str() else {
+            continue;
+        };
+        // A reference date a day after the birth, so the code is valid on it.
+        let born = date_of(&case["birth_date"]);
+        let validator = Validator::new(Arc::clone(&repository), born.tomorrow().unwrap());
+        let result = validator.validate(code);
+        assert!(result.is_valid(), "{code}: {:?}", result.errors());
+        checked += 1;
+    }
+    assert_eq!(checked, 53);
+}
+
+#[test]
+fn generated_persons_validate_parse_back_and_match() {
+    let places = ["H501", "F205", "A004", "Z404", "Z135", "M215"];
+    let repository = repository_covering(places);
+    let generator = Generator::new();
+    let names = [
+        ("Mario", "Rossi"),
+        ("Anna Maria", "Dell'Acqua"),
+        ("Nicolò", "D'Angelo"),
+        ("Io", "Fo"),
+        ("Zoë", "Müller"),
+    ];
+    let mut count = 0;
+    for year in (1930..=2025).step_by(5) {
+        for (month, day) in [(1, 1), (2, 28), (6, 15), (12, 31)] {
+            let born = civil_date(year, month, day);
+            for (first, last) in names {
+                for place in places {
+                    for gender in [Gender::Male, Gender::Female] {
+                        let reference = born.checked_add(10.days()).unwrap();
+                        let cf = generator
+                            .generate_from_parts(first, last, born, gender, place)
+                            .unwrap();
+                        let ctx = format!("{first} {last} {born} {place} {gender}: {cf}");
+
+                        let validator = Validator::new(Arc::clone(&repository), reference);
+                        let result = validator.validate(cf.as_str());
+                        assert!(result.is_valid(), "{ctx}: {:?}", result.errors());
+
+                        let parsed = validator.parser().parse(&cf);
+                        assert_eq!(parsed.birth_date(), Some(born), "{ctx}");
+                        assert_eq!(parsed.gender(), gender, "{ctx}");
+                        assert_eq!(parsed.birth_place_code().as_str(), place, "{ctx}");
+
+                        let person = PartialPerson::new()
+                            .first_name(first)
+                            .last_name(last)
+                            .birth_date(born)
+                            .birth_place(place.parse().unwrap())
+                            .gender(gender);
+                        let matched =
+                            Matcher::with_parser(validator.parser().clone()).compare(&cf, person);
+                        assert!(matched.matches() && matched.skipped().is_empty(), "{ctx}");
+                        count += 1;
+                    }
+                }
+            }
+        }
+    }
+    assert_eq!(count, 20 * 4 * 5 * 6 * 2);
+}
+
+#[test]
+fn matching() {
+    let corpus = corpus();
+    let repository = shared_repository();
+    let cases = section(&corpus, "matching");
+    assert_eq!(cases.len(), 36);
+    fn names(value: &Value) -> Vec<&str> {
+        value
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|v| v.as_str().unwrap())
+            .collect()
+    }
+    for case in &cases {
+        let input = case["input"].as_str().unwrap();
+        let cf: CodiceFiscale = input.parse().unwrap();
+        let p = &case["person"];
+        let mut person = PartialPerson::new();
+        if let Some(v) = p["first_name"].as_str() {
+            person = person.first_name(v);
+        }
+        if let Some(v) = p["last_name"].as_str() {
+            person = person.last_name(v);
+        }
+        if !p["birth_date"].is_null() {
+            person = person.birth_date(date_of(&p["birth_date"]));
+        }
+        if let Some(v) = p["birth_place"].as_str() {
+            person = person.birth_place(v.parse().unwrap());
+        }
+        if !p["gender"].is_null() {
+            person = person.gender(gender_of(&p["gender"]));
+        }
+        let parser = Parser::new(Arc::clone(&repository), date_of(&case["reference_date"]));
+        let result = Matcher::with_parser(parser).compare(&cf, person);
+
+        let label = format!("{input} {p}");
+        let as_names = |fields: &[PersonField]| -> Vec<&'static str> {
+            fields.iter().map(|f| f.as_str()).collect()
+        };
+        assert_eq!(
+            as_names(result.matched()),
+            names(&case["matched"]),
+            "matched, {label}"
+        );
+        assert_eq!(
+            as_names(result.mismatched()),
+            names(&case["mismatched"]),
+            "mismatched, {label}"
+        );
+        assert_eq!(
+            as_names(result.skipped()),
+            names(&case["skipped"]),
+            "skipped, {label}"
+        );
+        assert_eq!(json!(result.matches()), case["matches"], "matches, {label}");
     }
 }
