@@ -1,0 +1,16 @@
+[package]
+name = "codicefiscale"
+version = "0.1.0"
+description = "Framework-agnostic Italian codice fiscale parsing, validation and omocodia handling"
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version = "1.85"
+
+[features]
+default = []
+
+[dependencies]
+
+[dev-dependencies]
+serde_json = "1"

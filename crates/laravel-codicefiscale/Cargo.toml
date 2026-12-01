@@ -1,0 +1,10 @@
+[package]
+name = "laravel-codicefiscale"
+version = "0.1.0"
+description = "Laravel for Rust adapter for the codicefiscale crate"
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version = "1.99"
+
+[dependencies]

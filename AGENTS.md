@@ -1,0 +1,30 @@
+# AGENTS.md
+
+Guidance for AI coding agents working in this repository.
+
+## Project
+
+`robertogallea/laravel-codicefiscale-rs` is the Rust port of the PHP package `robertogallea/laravel-codicefiscale` 3.x: Italian codice fiscale parsing, generation and validation. It is a Cargo workspace of two crates (ADR-0008): the framework-agnostic core `codicefiscale` and the thin Laravel for Rust adapter `laravel-codicefiscale`. The spec is issue #1.
+
+## Conventions
+
+- Rust edition 2024. The core's MSRV is its `rust-version` (checked in CI); the adapter's follows Laravel for Rust.
+- Behavioural parity with PHP 3.x is a hard requirement, proven by the golden corpus under `tests/golden/` (ADR-0009). The corpus is exported from the PHP repo; never edit it by hand, regenerate it.
+- Tests go through each crate's public API. The core's golden harness is `crates/codicefiscale/tests/golden_structural.rs`.
+- Before committing run `cargo fmt --all`, `cargo clippy --workspace --all-targets -- -D warnings` and `cargo test --workspace`.
+- Read `CONTEXT.md` and the relevant `docs/adr/*.md` before making domain-level changes; see `docs/agents/domain.md` for the consumer rules. Use the glossary's terms exactly.
+- Commit messages never mention authors: no `Co-Authored-By:` trailers or similar attribution lines.
+
+## Agent skills
+
+### Issue tracker
+
+Issues live on GitHub (`robertogallea/laravel-codicefiscale-rs`), via the `gh` CLI. See `docs/agents/issue-tracker.md`.
+
+### Triage labels
+
+See `docs/agents/triage-labels.md`.
+
+### Domain docs
+
+Single-context: `CONTEXT.md` + `docs/adr/` at the repo root. See `docs/agents/domain.md`.
