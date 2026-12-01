@@ -1,0 +1,50 @@
+[package]
+name = "laravel-codicefiscale"
+version = "0.1.0"
+description = "Laravel for Rust adapter for the codicefiscale crate"
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version = "1.99"
+readme = "README.md"
+
+[features]
+# The model column types (ADR-0012). It turns on the framework's `database`
+# feature, which brings the query layer and no driver; the application picks
+# its own driver. The default build has no database support at all.
+model = ["laravel-rust/database", "codicefiscale/serde", "dep:serde"]
+
+# `fake_codice_fiscale`, built on the framework's `Faker` (which lives behind
+# its `database` feature) and the core's `fake` pieces. No driver, no
+# dataset.
+fake = ["laravel-rust/database", "codicefiscale/fake"]
+
+# The framework's `database` feature compiles only with a driver, which an
+# application brings itself (its own `laravel-rust` features unify with this
+# one). This pass-through is for builds with no application around them:
+# `cargo doc`, docs.rs, `--all-features` and the MSRV check.
+sqlite = ["laravel-rust/database-sqlite"]
+
+[dependencies]
+codicefiscale = { path = "../codicefiscale", features = ["sources"] }
+# No default features: the adapter needs neither Inertia nor MiniJinja, and
+# never a database (the dataset is a file, not a table).
+laravel-rust = { version = "0.1.2", default-features = false }
+serde = { version = "1", features = ["derive"], optional = true }
+serde_json = "1"
+tracing = "0.1"
+
+[dev-dependencies]
+# Self-reference, as in the core: a plain `cargo test` (and the README's
+# doctests) build with `model` and `fake` on, where a `required-features`
+# setting would skip those tests silently. Dev-dependencies never reach a
+# normal build.
+laravel-codicefiscale = { path = ".", features = ["model", "fake"] }
+# The column tests run on in-memory SQLite.
+laravel-rust = { version = "0.1.2", default-features = false, features = ["database-sqlite"] }
+serde = { version = "1", features = ["derive"] }
+tempfile = "3"
+tracing-subscriber = { version = "0.3", features = ["fmt"] }
+
+[package.metadata.docs.rs]
+all-features = true

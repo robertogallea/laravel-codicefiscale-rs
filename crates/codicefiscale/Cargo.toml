@@ -1,0 +1,40 @@
+[package]
+name = "codicefiscale"
+version = "0.1.0"
+description = "Framework-agnostic Italian codice fiscale parsing, validation and omocodia handling"
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version = "1.85"
+readme = "README.md"
+
+[features]
+default = []
+# The ANPR/ISTAT/MAECI source parsers, source priority and the retired-code
+# fixed list (ADR-0011). Bytes in, records out; no network I/O.
+sources = ["dep:csv", "dep:calamine"]
+# `Serialize`/`Deserialize` for the public value types (CodiceFiscale,
+# BirthPlaceCode, CountryCode, BirthPlace). serde itself is always compiled in,
+# because the dataset file is JSON; this feature only exposes the impls.
+serde = []
+# `fake::Dummy` support: random, structurally valid codici fiscali for ten
+# fixed municipalities, with no dataset (PHP ADR-0007).
+fake = ["dep:fake"]
+
+[dependencies]
+fake = { version = "5.1", optional = true }
+calamine = { version = "0.35.0", default-features = false, optional = true }
+csv = { version = "1.4.0", default-features = false, optional = true }
+jiff = { version = "1", default-features = false, features = ["std", "serde"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+[dev-dependencies]
+# Self-reference so a plain `cargo test` (and `cargo test --workspace`) builds
+# the test targets with `sources`, `serde` and `fake` on, without `required-features` silently
+# skipping them. Dev-dependencies never reach a normal build.
+codicefiscale = { path = ".", features = ["sources", "serde", "fake"] }
+
+[package.metadata.docs.rs]
+# docs.rs documents every optional feature (sources, serde, fake).
+all-features = true

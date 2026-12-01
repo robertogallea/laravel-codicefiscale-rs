@@ -1,0 +1,127 @@
+name: CI
+
+on:
+  push:
+    branches: [main, rust-port]
+  pull_request:
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      # The core's own tests enable `sources` through a self-referencing
+      # dev-dependency, so the plain run covers them; --all-features also
+      # covers the features of every crate.
+      - run: cargo test --workspace
+      - run: cargo test --workspace --all-features
+      # The core's own build with no optional feature, tests included.
+      - run: cargo test -p codicefiscale --no-default-features
+      # The adapter's `model` feature (the column types), tested on in-memory
+      # SQLite, which only the dev-dependencies bring.
+      - run: cargo test -p laravel-codicefiscale --features model
+
+  clippy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+      - run: cargo clippy --workspace --all-targets --all-features -- -D warnings
+
+  fmt:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt
+      - run: cargo fmt --all --check
+
+  # The core has to build with every feature combination users can pick:
+  # none, each feature alone, and all of them.
+  features:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - run: cargo build -p codicefiscale --no-default-features
+      - run: cargo build -p codicefiscale --no-default-features --features sources
+      - run: cargo build -p codicefiscale --no-default-features --features serde
+      - run: cargo build -p codicefiscale --no-default-features --features fake
+      - run: cargo build -p codicefiscale --all-features
+      # The adapter with and without its `model` and `fake` features.
+      - run: cargo build -p laravel-codicefiscale
+      - run: cargo build -p laravel-codicefiscale --features model,sqlite
+      - run: cargo build -p laravel-codicefiscale --features fake,sqlite
+
+  # Each crate's `rust-version` is checked on its own toolchain. The core's
+  # MSRV (1.85) is the floor for edition 2024 and holds with every feature on
+  # (--all-features): csv and calamine 0.35, and fake 5.1 with rand 0.10, build
+  # on it. The adapter follows
+  # the framework (1.99).
+  msrv:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - crate: codicefiscale
+            toolchain: "1.85"
+          - crate: laravel-codicefiscale
+            toolchain: "1.99"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: ${{ matrix.toolchain }}
+      - run: cargo check -p ${{ matrix.crate }} --all-features
+
+  wasm:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+      - run: cargo build -p codicefiscale --target wasm32-unknown-unknown --no-default-features
+      # Without `sources` the core carries no CSV, XLSX or other source
+      # dependency (ADR-0011).
+      - run: |
+          if cargo tree -p codicefiscale -e normal --no-default-features | grep -E 'csv|calamine|zip|quick-xml'; then
+            echo "source dependencies leaked into the default build" >&2
+            exit 1
+          fi
+
+  # The adapter never opens a database (spec #1, user story 47): no database
+  # driver may be in its normal dependency tree, and the default build has no
+  # database support at all. The opt-in `model` feature (the column types)
+  # turns on the framework's driver-neutral `database` feature, so sqlx's core
+  # is allowed there but still no driver: the application picks its own.
+  # Dev-features, such as the SQLite one the column-type tests need, are not
+  # part of either check.
+  adapter-no-database:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - run: |
+          if cargo tree -p laravel-codicefiscale -e normal | grep -E 'sqlx|rusqlite|libsqlite3-sys'; then
+            echo "a database driver leaked into the adapter's dependencies" >&2
+            exit 1
+          fi
+      - run: |
+          if cargo tree -p laravel-codicefiscale -e normal --features model | grep -E 'sqlx-(sqlite|mysql|postgres)|rusqlite|libsqlite3-sys'; then
+            echo "a database driver leaked into the adapter's model feature" >&2
+            exit 1
+          fi
+      - run: |
+          if cargo tree -p laravel-codicefiscale -e normal --features fake | grep -E 'sqlx-(sqlite|mysql|postgres)|rusqlite|libsqlite3-sys'; then
+            echo "a database driver leaked into the adapter's fake feature" >&2
+            exit 1
+          fi
