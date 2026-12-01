@@ -11,6 +11,7 @@ use laravel::time::ToSpan;
 
 use crate::command::UpdatePlaces;
 use crate::config::CodiceFiscaleConfig;
+use crate::install_skill::InstallSkill;
 use crate::places::{BirthPlaces, Stamp};
 
 /// The name of the tick that reloads the dataset when its file is replaced.
@@ -41,6 +42,7 @@ impl ServiceProvider for CodiceFiscaleServiceProvider {
 
     fn register(&self, app: &mut Registrar) {
         app.commands().add::<UpdatePlaces>();
+        app.commands().add::<InstallSkill>();
         let interval = app
             .config()
             .section::<CodiceFiscaleConfig>()

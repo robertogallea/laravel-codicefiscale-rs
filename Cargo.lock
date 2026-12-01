@@ -1643,6 +1643,7 @@ name = "laravel-codicefiscale"
 version = "0.1.0"
 dependencies = [
  "codicefiscale",
+ "laravel-codicefiscale",
  "laravel-rust",
  "serde",
  "serde_json",
