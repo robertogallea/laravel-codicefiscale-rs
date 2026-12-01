@@ -19,6 +19,8 @@ jobs:
       # covers the features of every crate.
       - run: cargo test --workspace
       - run: cargo test --workspace --all-features
+      # The core's own build with no optional feature, tests included.
+      - run: cargo test -p codicefiscale --no-default-features
 
   clippy:
     runs-on: ubuntu-latest
@@ -38,9 +40,23 @@ jobs:
           components: rustfmt
       - run: cargo fmt --all --check
 
+  # The core has to build with every feature combination users can pick:
+  # none, each feature alone, and all of them.
+  features:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - run: cargo build -p codicefiscale --no-default-features
+      - run: cargo build -p codicefiscale --no-default-features --features sources
+      - run: cargo build -p codicefiscale --no-default-features --features serde
+      - run: cargo build -p codicefiscale --no-default-features --features fake
+      - run: cargo build -p codicefiscale --all-features
+
   # Each crate's `rust-version` is checked on its own toolchain. The core's
-  # MSRV (1.85) is the floor for edition 2024 and holds with `sources` on
-  # (--all-features): csv and calamine 0.35 build on it. The adapter follows
+  # MSRV (1.85) is the floor for edition 2024 and holds with every feature on
+  # (--all-features): csv and calamine 0.35, and fake 5.1 with rand 0.10, build
+  # on it. The adapter follows
   # the framework (1.99).
   msrv:
     runs-on: ubuntu-latest

@@ -17,6 +17,8 @@ mod birthplace;
 pub mod checksum;
 mod codice_fiscale;
 mod dataset;
+#[cfg(feature = "fake")]
+pub mod faker;
 mod gender;
 mod generator;
 mod matcher;
@@ -25,6 +27,7 @@ mod omocodia;
 mod parser;
 mod place_name;
 mod repository;
+mod serde_support;
 #[cfg(feature = "sources")]
 pub mod sources;
 mod validator;

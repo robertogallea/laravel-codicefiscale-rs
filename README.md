@@ -98,12 +98,33 @@ dataset.save("places.json")?;
 
 ANPR wins a code over ISTAT's suppressed comuni; ISTAT's historical countries win over MAECI (`Z501` stays Antille olandesi); the fixed list of retired codes is always added. Without the feature the core depends on neither a CSV nor an XLSX crate.
 
+## Optional features: `serde` and `fake`
+
+Both are off by default.
+
+**`serde`** exposes `Serialize` and `Deserialize` on the public types. `CodiceFiscale`, `BirthPlaceCode` and `CountryCode` are plain JSON strings; a `BirthPlace` is an object tagged by `type` (`"domestic"` or `"foreign"`) with the dataset file's field names. Deserialization goes through `FromStr`, so it trims and upper-cases like PHP and rejects a malformed value; like `FromStr` it checks structure, not the check character. The `serde` crate itself is always compiled in because the dataset file is JSON; the feature only gates the public impls (ADR-0016).
+
+```rust,ignore
+let cf: CodiceFiscale = serde_json::from_str("\"rssmra95e05f205z\"")?; // RSSMRA95E05F205Z
+assert!(serde_json::from_str::<CodiceFiscale>("\"not a code\"").is_err());
+```
+
+**`fake`** builds on `fake` 5.1, the version Laravel for Rust uses. `Faker.fake::<CodiceFiscale>()` (and `Person`) generate structurally valid codici fiscali through the real `Generator`, with no dataset: the birthplace is one of ten fixed municipalities (`faker::known_birth_places()`: Roma H501, Milano F205, Napoli F839, Torino L219, Palermo G273, Genova D969, Bologna A944, Firenze D612, Bari A662, Venezia L736; PHP ADR-0007). Birth dates fall in the last 100 years and never before the place's current era. The same seed gives the same values; `Faker` uses today (UTC) as the reference date, so pin it with `CodiceFiscaleFaker::with_reference_date` for values that never change.
+
+```rust,ignore
+use codicefiscale::faker::CodiceFiscaleFaker;
+use fake::{Fake, rand::{SeedableRng, rngs::StdRng}};
+
+let mut rng = StdRng::seed_from_u64(7);
+let cf: CodiceFiscale = CodiceFiscaleFaker::with_reference_date(date(2026, 12, 1)).fake_with_rng(&mut rng);
+```
+
 ## Tests
 
-`cargo test --workspace`. The core's tests that need `sources` get it from a self-referencing dev-dependency in `crates/codicefiscale/Cargo.toml`, so a plain `cargo test` runs them (a `required-features` setting would skip them silently); dev-dependencies never reach a normal build. The golden harness lives in the core crate at `crates/codicefiscale/tests/golden_structural.rs` and reads `tests/golden/structural.json` from the workspace root through `CARGO_MANIFEST_DIR`, so the corpus stays where ADR-0009 puts it. The sections of `tests/golden/domain.json` (`dataset`, `birthplaces`, `name_search`, `parsing`, `validation`, `generation`, `matching`) run in `golden_domain.rs` against a dataset built from the PHP fixtures in `tests/golden/fixtures/`, which must equal the corpus's `dataset` section record by record. Hand-ported PHP unit tests are in `crates/codicefiscale/tests/php_ported.rs`, `birthplace_ported.rs`, `parser_ported.rs`, `validator_ported.rs`, `name_ported.rs`, `generator_ported.rs`, `matcher_ported.rs` and, for the importers, `sources_ported.rs`. Every generated corpus code, and a loop of generated persons, must pass the `Validator` (a synthetic era stands in for codes such as `F205` that the sample fixtures lack). The corpus's `1995-04-31` matching date is a PHP overflow into 1995-05-01, which a civil date cannot hold, so the harness applies that overflow before calling the API.
+`cargo test --workspace`. The core's tests that need `sources`, `serde` or `fake` get them from a self-referencing dev-dependency in `crates/codicefiscale/Cargo.toml`, so a plain `cargo test` runs them (a `required-features` setting would skip them silently); dev-dependencies never reach a normal build. The golden harness lives in the core crate at `crates/codicefiscale/tests/golden_structural.rs` and reads `tests/golden/structural.json` from the workspace root through `CARGO_MANIFEST_DIR`, so the corpus stays where ADR-0009 puts it. The sections of `tests/golden/domain.json` (`dataset`, `birthplaces`, `name_search`, `parsing`, `validation`, `generation`, `matching`) run in `golden_domain.rs` against a dataset built from the PHP fixtures in `tests/golden/fixtures/`, which must equal the corpus's `dataset` section record by record. Hand-ported PHP unit tests are in `crates/codicefiscale/tests/php_ported.rs`, `birthplace_ported.rs`, `parser_ported.rs`, `validator_ported.rs`, `name_ported.rs`, `generator_ported.rs`, `matcher_ported.rs` and, for the importers, `sources_ported.rs`. Every generated corpus code, and a loop of generated persons, must pass the `Validator` (a synthetic era stands in for codes such as `F205` that the sample fixtures lack). The corpus's `1995-04-31` matching date is a PHP overflow into 1995-05-01, which a civil date cannot hold, so the harness applies that overflow before calling the API.
 
 ## Minimum supported Rust version
 
-Core: 1.85, the first release with edition 2024 (found by trying 1.84, which cannot parse the manifest, and 1.85, which builds and passes the tests; adding `jiff` and `serde` did not raise it, nor did the `sources` feature with `csv` and `calamine` 0.35, as `cargo +1.85 check --all-features` confirms). Adapter: 1.99, the framework's. Both are checked in CI.
+Core: 1.85, the first release with edition 2024 (found by trying 1.84, which cannot parse the manifest, and 1.85, which builds and passes the tests; adding `jiff` and `serde` did not raise it, nor did the `sources` feature with `csv` and `calamine` 0.35, nor `fake` 5.1 with `rand` 0.10, as `cargo +1.85 check --all-features` confirms; `fake` declares 1.63 itself). Adapter: 1.99, the framework's. Both are checked in CI.
 
 Domain terms are defined in [`CONTEXT.md`](CONTEXT.md); decisions are in [`docs/adr`](docs/adr).

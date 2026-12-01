@@ -6,7 +6,6 @@ use std::fmt;
 use std::str::FromStr;
 
 use jiff::civil::Date;
-use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
 /// Characters PHP's `trim()` strips by default; the PHP package normalizes
 /// codes with `strtoupper(trim(..))`.
@@ -132,7 +131,16 @@ impl fmt::Display for CountryCode {
 /// A single time-bounded record describing a [`BirthPlaceCode`] during one
 /// era: the `[valid_from, valid_to)` window in which that name (and province)
 /// held. `valid_to` is exclusive; `None` means the era is open-ended.
+///
+/// With the `serde` feature a record serializes as a structured value tagged
+/// by `type` (`"domestic"` or `"foreign"`), with the field names of the
+/// dataset file (the country is `country_code`).
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[cfg_attr(
+    feature = "serde",
+    derive(serde::Serialize, serde::Deserialize),
+    serde(tag = "type", rename_all = "snake_case")
+)]
 pub enum BirthPlace {
     /// An Italian comune.
     Domestic {
@@ -156,6 +164,7 @@ pub enum BirthPlace {
         /// The country's name.
         name: String,
         /// The most relevant ISO alpha-3 code (ADR-0005); never empty.
+        #[cfg_attr(feature = "serde", serde(rename = "country_code"))]
         country: CountryCode,
         /// First day of the era.
         valid_from: Date,
@@ -227,24 +236,3 @@ impl BirthPlace {
         date >= self.valid_from() && self.valid_to().is_none_or(|to| date < to)
     }
 }
-
-// The dataset file stores codes as plain strings. These impls are the only
-// serde surface of the public types; a broader optional `serde` feature is
-// tracked separately (#7).
-macro_rules! serde_as_string {
-    ($t:ty) => {
-        impl Serialize for $t {
-            fn serialize<S: Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
-                s.serialize_str(&self.0)
-            }
-        }
-        impl<'de> Deserialize<'de> for $t {
-            fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
-                let text = String::deserialize(d)?;
-                text.parse().map_err(serde::de::Error::custom)
-            }
-        }
-    };
-}
-serde_as_string!(BirthPlaceCode);
-serde_as_string!(CountryCode);

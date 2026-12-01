@@ -226,6 +226,7 @@ struct FileHeader {
 
 #[derive(Serialize, Deserialize)]
 struct DomesticRecord {
+    #[serde(with = "crate::serde_support::as_string")]
     code: BirthPlaceCode,
     name: String,
     province: String,
@@ -236,8 +237,10 @@ struct DomesticRecord {
 
 #[derive(Serialize, Deserialize)]
 struct ForeignRecord {
+    #[serde(with = "crate::serde_support::as_string")]
     code: BirthPlaceCode,
     name: String,
+    #[serde(with = "crate::serde_support::as_string")]
     country_code: CountryCode,
     valid_from: Date,
     valid_to: Option<Date>,
