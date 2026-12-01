@@ -18,6 +18,8 @@
 //! it when the file is replaced (build it with `codice-fiscale:update-places`).
 //! The adapter never touches the application's database.
 
+#[cfg(feature = "model")]
+mod column;
 mod command;
 mod config;
 mod download;
@@ -27,6 +29,8 @@ mod places;
 mod provider;
 mod rule;
 
+#[cfg(feature = "model")]
+pub use column::{CodiceFiscaleColumn, LenientCodiceFiscaleColumn};
 pub use command::UpdatePlaces;
 pub use config::{CodiceFiscaleConfig, Locale, ParseLocaleError, Sources};
 pub use match_rule::CodiceFiscaleMatchRule;

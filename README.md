@@ -221,3 +221,35 @@ Application::configure().with_schedule(|schedule, _| {
 A running server or queue worker picks up a new dataset on its own. The provider registers a tick, `codice-fiscale:reload-places`, that every `CODICEFISCALE_RELOAD_INTERVAL` seconds compares a stamp of the dataset file (modification time, length and, on Unix, the inode) with the stamp of the data being served. Only a different stamp reloads the file, on a blocking thread, and swaps the new repository in atomically through `BirthPlaces`. A rename always changes the inode, so the atomic replace that the command performs is always noticed. A file that is missing or cannot be loaded leaves the current data in place and logs one warning. In the process that runs the update command, the repository is swapped directly, without waiting for the tick.
 
 Why a tick rather than the alternatives: checking the file inside `BirthPlaces::current()` would put a stat, and after a change a whole parse, on a lookup; a file-watching crate (`notify`) adds a dependency and platform differences for a file that changes once in weeks; a hand-rolled background task is what the framework's ticks already are. The tick only stats a local file and never touches the network. Lookups take a snapshot (`BirthPlaces::current()` clones an `Arc`) and never wait for a reload; a snapshot taken before a swap is unaffected by it. Framework ticks run in the server, in `queue:work` and in commands marked `with_ticks`; a short-lived command loads the file once at start.
+
+### Model columns (`model` feature, ADR-0012)
+
+Laravel for Rust has no custom casts: a model field's type decides how its column is read and written. The adapter's column types wrap the core `CodiceFiscale`. They live behind the opt-in `model` feature, which turns on the framework's driver-neutral `database` feature and no driver (you pick yours), so the default build still has no database support:
+
+```toml
+laravel-codicefiscale = { version = "0.1", features = ["model"] }
+```
+
+```rust,ignore
+use laravel_codicefiscale::{CodiceFiscaleColumn, LenientCodiceFiscaleColumn};
+
+#[laravel::model]
+pub struct Person {
+    pub id: i64,
+    pub fiscal_code: CodiceFiscaleColumn,            // NOT NULL
+    pub legacy_code: LenientCodiceFiscaleColumn,     // nullable
+}
+
+let person = create!(Person {
+    fiscal_code: " rssmra95e05f205z ".parse::<CodiceFiscaleColumn>()?, // stores RSSMRA95E05F205Z
+    legacy_code: LenientCodiceFiscaleColumn::default(),
+})
+.await?;
+Person::first_where(Person::fiscal_code.eq(&code)).await?;
+let core: codicefiscale::CodiceFiscale = person.fiscal_code.into();
+```
+
+- Writing stores the normalized form, which is what PHP's cast stores (`CodiceFiscale::from($v)->value()`); parsing an invalid string fails before any insert, as PHP's `set()` throws.
+- `CodiceFiscaleColumn`: a stored value that is not a structurally valid codice fiscale is a decode error (the row fails to load). `Option<CodiceFiscaleColumn>` is a nullable column that reads NULL as `None` but still errors on garbage.
+- `LenientCodiceFiscaleColumn` is the PHP cast's read side: NULL and any invalid stored value read as `None` (`.get()`), so a legacy row never makes a model unreadable. It is a separate type because the framework decodes every `Option<T>` through `T`'s own decode and fails the row when that fails; there is no hook to turn the error into `None`.
+- Both convert to and from `CodiceFiscale`, and compare with `eq`/`ne`/`is_in` in a model `where`.

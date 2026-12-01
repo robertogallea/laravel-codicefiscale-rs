@@ -21,6 +21,9 @@ jobs:
       - run: cargo test --workspace --all-features
       # The core's own build with no optional feature, tests included.
       - run: cargo test -p codicefiscale --no-default-features
+      # The adapter's `model` feature (the column types), tested on in-memory
+      # SQLite, which only the dev-dependencies bring.
+      - run: cargo test -p laravel-codicefiscale --features model
 
   clippy:
     runs-on: ubuntu-latest
@@ -52,6 +55,9 @@ jobs:
       - run: cargo build -p codicefiscale --no-default-features --features serde
       - run: cargo build -p codicefiscale --no-default-features --features fake
       - run: cargo build -p codicefiscale --all-features
+      # The adapter with and without its `model` feature.
+      - run: cargo build -p laravel-codicefiscale
+      - run: cargo build -p laravel-codicefiscale --features model
 
   # Each crate's `rust-version` is checked on its own toolchain. The core's
   # MSRV (1.85) is the floor for edition 2024 and holds with every feature on
@@ -92,8 +98,12 @@ jobs:
           fi
 
   # The adapter never opens a database (spec #1, user story 47): no database
-  # driver may be in its normal dependency tree. Dev-features, such as the
-  # SQLite one the column-type tests need, are not part of it.
+  # driver may be in its normal dependency tree, and the default build has no
+  # database support at all. The opt-in `model` feature (the column types)
+  # turns on the framework's driver-neutral `database` feature, so sqlx's core
+  # is allowed there but still no driver: the application picks its own.
+  # Dev-features, such as the SQLite one the column-type tests need, are not
+  # part of either check.
   adapter-no-database:
     runs-on: ubuntu-latest
     steps:
@@ -102,5 +112,10 @@ jobs:
       - run: |
           if cargo tree -p laravel-codicefiscale -e normal | grep -E 'sqlx|rusqlite|libsqlite3-sys'; then
             echo "a database driver leaked into the adapter's dependencies" >&2
+            exit 1
+          fi
+      - run: |
+          if cargo tree -p laravel-codicefiscale -e normal --features model | grep -E 'sqlx-(sqlite|mysql|postgres)|rusqlite|libsqlite3-sys'; then
+            echo "a database driver leaked into the adapter's model feature" >&2
             exit 1
           fi
