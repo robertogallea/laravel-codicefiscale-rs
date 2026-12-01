@@ -617,7 +617,19 @@ mod dataset_build {
         assert_eq!(sources[MAECI_STATI_ESTERI], DATES[2]);
         assert_eq!(sources[ISTAT_HISTORICAL_COUNTRIES], DATES[3]);
         assert_eq!(dataset.header().php_parity_version, PHP_PARITY_VERSION);
-        assert_eq!(PHP_PARITY_VERSION, "3.2.0");
+        // The parity version is the PHP release the golden corpus was exported from.
+        let corpus: serde_json::Value = serde_json::from_str(
+            &std::fs::read_to_string(concat!(
+                env!("CARGO_MANIFEST_DIR"),
+                "/../../tests/golden/domain.json"
+            ))
+            .unwrap(),
+        )
+        .unwrap();
+        assert_eq!(
+            PHP_PARITY_VERSION,
+            corpus["header"]["package_version"].as_str().unwrap()
+        );
     }
 
     #[test]

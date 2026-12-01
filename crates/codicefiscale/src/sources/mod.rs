@@ -42,4 +42,4 @@ pub const ISTAT_HISTORICAL_COUNTRIES: &str = "istat_historical_countries";
 
 /// The PHP package version whose behaviour a built dataset follows; recorded
 /// as the header's `php_parity_version`.
-pub const PHP_PARITY_VERSION: &str = "3.2.0";
+pub const PHP_PARITY_VERSION: &str = "3.3.0";
