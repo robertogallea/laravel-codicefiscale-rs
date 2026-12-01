@@ -85,6 +85,8 @@ impl Default for Sources {
 /// | `sources.suppressed_municipalities` | `CODICEFISCALE_SOURCE_SUPPRESSED_MUNICIPALITIES` | PHP's |
 /// | `sources.countries` | `CODICEFISCALE_SOURCE_COUNTRIES` | PHP's |
 /// | `sources.historical_countries` | `CODICEFISCALE_SOURCE_HISTORICAL_COUNTRIES` | PHP's |
+/// | `retry_delay_ms` | `CODICEFISCALE_RETRY_DELAY_MS` | 2000, as in PHP |
+/// | `reload_interval_secs` | `CODICEFISCALE_RELOAD_INTERVAL` | 10 (`0` disables) |
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CodiceFiscaleConfig {
     /// The dataset file the provider loads at boot.
@@ -98,6 +100,12 @@ pub struct CodiceFiscaleConfig {
     pub messages: BTreeMap<MessageKey, String>,
     /// Where the update command downloads the sources from.
     pub sources: Sources,
+    /// How long the update command waits before it retries a failed download,
+    /// in milliseconds. It makes three attempts in all.
+    pub retry_delay_ms: u64,
+    /// How often, in seconds, a running server or worker checks whether the
+    /// dataset file was replaced. `0` turns the check off.
+    pub reload_interval_secs: u32,
 }
 
 impl CodiceFiscaleConfig {
@@ -138,6 +146,8 @@ impl CodiceFiscaleConfig {
                 countries: source("COUNTRIES", defaults.countries),
                 historical_countries: source("HISTORICAL_COUNTRIES", defaults.historical_countries),
             },
+            retry_delay_ms: env.get("CODICEFISCALE_RETRY_DELAY_MS").unwrap_or(2000),
+            reload_interval_secs: env.get("CODICEFISCALE_RELOAD_INTERVAL").unwrap_or(10),
         }
     }
 }

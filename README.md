@@ -7,7 +7,7 @@ This is a Cargo workspace with two crates (ADR-0008):
 | Crate | Purpose |
 |---|---|
 | `codicefiscale` | Framework-agnostic core. No framework dependency; builds for `wasm32-unknown-unknown`. |
-| `laravel-codicefiscale` | Adapter for Laravel for Rust (`laravel-rust` 0.1.x, a beta): service provider, config and validation rule so far. |
+| `laravel-codicefiscale` | Adapter for Laravel for Rust (`laravel-rust` 0.1.x, a beta): service provider, config, validation rule, the `codice-fiscale:update-places` command and dataset hot reload. |
 
 ## Parity target
 
@@ -150,7 +150,7 @@ struct Registration {
 }
 ```
 
-The provider loads the birthplace dataset file once, at boot. Without one the app still boots and logs a warning, and every code fails with `unknown_birth_place` (the file is built by the `codice-fiscale:update-places` command, still to come). The adapter never touches the app's database.
+The provider loads the birthplace dataset file at boot. Without one the app still boots and logs a warning, and every code fails with `unknown_birth_place` until `codice-fiscale:update-places` has built the file. The adapter never touches the app's database.
 
 Config section `CodiceFiscaleConfig`, read from the environment:
 
@@ -160,6 +160,39 @@ Config section `CodiceFiscaleConfig`, read from the environment:
 | `CODICEFISCALE_MAX_AGE` | `120` |
 | `CODICEFISCALE_LOCALE` | `en` (`en` or `it`) |
 | `CODICEFISCALE_MESSAGE_<KEY>` | built-in message; keys `INVALID_FORMAT`, `INVALID_CHECKSUM`, `INVALID_DATE`, `UNKNOWN_BIRTH_PLACE`, `BIRTH_PLACE_NOT_ATTRIBUTABLE`, `MISMATCH` |
+| `CODICEFISCALE_RETRY_DELAY_MS` | `2000` (PHP's pause between download attempts) |
+| `CODICEFISCALE_RELOAD_INTERVAL` | `10` (seconds between checks for a replaced dataset file; `0` turns them off) |
 | `CODICEFISCALE_SOURCE_MUNICIPALITIES`, `_SUPPRESSED_MUNICIPALITIES`, `_COUNTRIES`, `_HISTORICAL_COUNTRIES` | the PHP package's URLs |
 
 Messages come in English and Italian (ADR-0013) and use `:attribute`. A framework rule returns a single message, so when a code fails several checks the rule's message holds one sentence per failure, in the core's order. The reference date is today's UTC date from the framework's clock.
+
+### Updating the birthplace data
+
+```text
+$ cargo run -- codice-fiscale:update-places
+Downloading ANPR comuni archive...
+...
+Wrote 563 domestic and 285 foreign birthplaces to storage/codicefiscale/places.json.
+```
+
+The command downloads the four configured sources with the framework's HTTP client, builds the dataset with the core's `sources` feature and writes it atomically (a temp file in the same directory, then a rename; ADR-0014). The counts it reports are the birthplaces in the new file. It takes no options: unlike PHP's `--municipalities-only` and `--countries-only`, the Rust dataset is one file built from all four sources, so a partial update has nothing to update.
+
+- Each download makes up to three attempts with a pause between them (`CODICEFISCALE_RETRY_DELAY_MS`), retrying a dropped connection, a 5xx or an ISTAT page cut short; a 4xx fails at once. This is PHP's policy.
+- ISTAT's suppressed-comuni report is fetched in pages of 200 rows, as in PHP, because the public endpoint cuts a large report short. Each page is retried alone, and the fetch fails unless it collects exactly the `totalRows` the report declares, so a short report is detected instead of accepted.
+- A failed download or parse writes nothing: the previous file stays byte-for-byte as it was, and the command exits with status 1.
+
+The package never schedules the command, so it makes no network call you did not ask for. To refresh the data weekly, schedule it in your application:
+
+```rust,ignore
+Application::configure().with_schedule(|schedule, _| {
+    schedule.command("codice-fiscale:update-places").weekly();
+});
+```
+
+`schedule:run` starts the command in a process of its own, which is why running apps do not rely on being the process that updated the file.
+
+### Reloading without a restart (ADR-0010)
+
+A running server or queue worker picks up a new dataset on its own. The provider registers a tick, `codice-fiscale:reload-places`, that every `CODICEFISCALE_RELOAD_INTERVAL` seconds compares a stamp of the dataset file (modification time, length and, on Unix, the inode) with the stamp of the data being served. Only a different stamp reloads the file, on a blocking thread, and swaps the new repository in atomically through `BirthPlaces`. A rename always changes the inode, so the atomic replace that the command performs is always noticed. A file that is missing or cannot be loaded leaves the current data in place and logs one warning. In the process that runs the update command, the repository is swapped directly, without waiting for the tick.
+
+Why a tick rather than the alternatives: checking the file inside `BirthPlaces::current()` would put a stat, and after a change a whole parse, on a lookup; a file-watching crate (`notify`) adds a dependency and platform differences for a file that changes once in weeks; a hand-rolled background task is what the framework's ticks already are. The tick only stats a local file and never touches the network. Lookups take a snapshot (`BirthPlaces::current()` clones an `Arc`) and never wait for a reload; a snapshot taken before a swap is unaffected by it. Framework ticks run in the server, in `queue:work` and in commands marked `with_ticks`; a short-lived command loads the file once at start.

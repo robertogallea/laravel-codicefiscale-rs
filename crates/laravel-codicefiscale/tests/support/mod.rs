@@ -9,10 +9,11 @@ use std::sync::OnceLock;
 use codicefiscale::sources::{Download, SourceFiles, build_dataset};
 use laravel::Application;
 use laravel::foundation::ApplicationBuilder;
+use laravel::http::client::{FakeHandler, FakeResponse, HttpFake, Request, response};
 use laravel_codicefiscale::CodiceFiscaleServiceProvider;
 use tempfile::TempDir;
 
-fn fixture(name: &str) -> Vec<u8> {
+pub fn fixture(name: &str) -> Vec<u8> {
     let path = format!(
         "{}/../../tests/golden/fixtures/{name}",
         env!("CARGO_MANIFEST_DIR")
@@ -151,4 +152,99 @@ impl<'a> tracing_subscriber::fmt::MakeWriter<'a> for Logs {
     fn make_writer(&'a self) -> Self::Writer {
         self.clone()
     }
+}
+
+/// Adds the four sources to `http`, each served the way its upstream does,
+/// from the PHP fixture files. Patterns already on `http` answer first, so a
+/// test can break one source before calling this.
+pub fn serve_fixtures(http: HttpFake) -> HttpFake {
+    serve_fixtures_with_pages(http, istat_pages(0))
+}
+
+/// [`serve_fixtures`], with ISTAT's suppressed-comuni endpoint answered by
+/// `pages` (see [`istat_pages`]).
+pub fn serve_fixtures_with_pages(http: HttpFake, pages: impl Into<FakeHandler>) -> HttpFake {
+    http.with(
+        "ANPR_archivio_comuni.csv",
+        response().body(fixture("anpr_comuni_sample.csv")),
+    )
+    .with(
+        "tabella_2_statiesteri.xlsx",
+        response().body(fixture("tabella_2_statiesteri_sample.xlsx")),
+    )
+    .with("situas.istat.it/ShibO2Module/api/Report/Spool/*", pages)
+    .with(
+        "situas-servizi.istat.it/*pfun=469*",
+        response().body(fixture("istat_storico_paesi_esteri_sample.json")),
+    )
+}
+
+/// The page number a Situas request asks for.
+pub fn page_number(request: &Request) -> usize {
+    query_number(request, "PageNum")
+}
+
+fn query_number(request: &Request, name: &str) -> usize {
+    let query = request.url().split_once('?').map_or("", |(_, query)| query);
+    query
+        .split('&')
+        .find_map(|pair| pair.strip_prefix(&format!("{name}=")))
+        .unwrap_or_else(|| panic!("{name} is in {}", request.url()))
+        .parse()
+        .unwrap()
+}
+
+/// ISTAT's suppressed-comuni fixture served page by page, as the Situas
+/// endpoint does. Each page declares `extra_rows` more rows than the report
+/// holds, as a report that lost some would.
+pub fn istat_pages(extra_rows: usize) -> impl Fn(&Request) -> FakeResponse + Send + Sync + 'static {
+    let rows: Vec<serde_json::Value> =
+        serde_json::from_slice::<serde_json::Value>(&fixture("istat_comuni_soppressi_sample.json"))
+            .unwrap()["resultset"]
+            .as_array()
+            .unwrap()
+            .clone();
+    move |request| {
+        let size = query_number(request, "PageSize");
+        let start = ((page_number(request) - 1) * size).min(rows.len());
+        let body = &rows[start..(start + size).min(rows.len())];
+        response().json(serde_json::json!({
+            "label": [],
+            "totalRows": rows.len() + extra_rows,
+            "body": body,
+        }))
+    }
+}
+
+/// Every record of the corpus's `dataset` section, in the corpus's order.
+pub fn corpus_dataset() -> Vec<serde_json::Value> {
+    let path = format!(
+        "{}/../../tests/golden/domain.json",
+        env!("CARGO_MANIFEST_DIR")
+    );
+    let corpus: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap();
+    corpus["sections"]["dataset"].as_array().unwrap().clone()
+}
+
+/// A `BirthPlace` in the corpus's record shape.
+pub fn corpus_record(place: &codicefiscale::BirthPlace) -> serde_json::Value {
+    serde_json::json!({
+        "kind": if place.is_domestic() { "domestic" } else { "foreign" },
+        "code": place.code().as_str(),
+        "name": place.name(),
+        "province": place.province(),
+        "istat_code": if place.is_domestic() { Some(place.istat_code().unwrap_or("")) } else { None },
+        "country_code": place.country().map(|c| c.as_str()),
+        "valid_from": place.valid_from().to_string(),
+        "valid_to": place.valid_to().map(|d| d.to_string()),
+    })
+}
+
+/// A dataset path inside a fresh temporary directory whose `codicefiscale`
+/// subdirectory does not exist yet, like a first run on a new install.
+pub fn fresh_dataset_path() -> (TempDir, PathBuf) {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("codicefiscale/places.json");
+    (dir, path)
 }

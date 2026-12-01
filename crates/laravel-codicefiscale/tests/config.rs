@@ -50,6 +50,11 @@ fn the_defaults_match_the_php_package() {
         config.sources.historical_countries,
         "https://situas-servizi.istat.it/publish/reportspooljson?pfun=469&pdata=01/01/1990"
     );
+    assert_eq!(
+        config.retry_delay_ms, 2000,
+        "PHP waits 2 seconds between attempts"
+    );
+    assert_eq!(config.reload_interval_secs, 10);
 }
 
 #[test]
@@ -58,6 +63,8 @@ fn every_key_reads_from_the_environment() {
         ("CODICEFISCALE_DATASET_PATH", "/data/places.json"),
         ("CODICEFISCALE_MAX_AGE", "99"),
         ("CODICEFISCALE_LOCALE", "it"),
+        ("CODICEFISCALE_RETRY_DELAY_MS", "50"),
+        ("CODICEFISCALE_RELOAD_INTERVAL", "30"),
         ("CODICEFISCALE_MESSAGE_MISMATCH", "No match for :field."),
         (
             "CODICEFISCALE_SOURCE_MUNICIPALITIES",
@@ -77,6 +84,8 @@ fn every_key_reads_from_the_environment() {
         ),
     ]);
     let config = app.config().section::<CodiceFiscaleConfig>();
+    assert_eq!(config.retry_delay_ms, 50);
+    assert_eq!(config.reload_interval_secs, 30);
 
     assert_eq!(
         config.dataset_path,

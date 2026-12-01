@@ -14,17 +14,21 @@
 //! }
 //! ```
 //!
-//! The provider reads the birthplace dataset file once at boot. The adapter
-//! never touches the application's database.
+//! The provider reads the birthplace dataset file at boot, and a tick reloads
+//! it when the file is replaced (build it with `codice-fiscale:update-places`).
+//! The adapter never touches the application's database.
 
+mod command;
 mod config;
+mod download;
 mod messages;
 mod places;
 mod provider;
 mod rule;
 
+pub use command::UpdatePlaces;
 pub use config::{CodiceFiscaleConfig, Locale, ParseLocaleError, Sources};
 pub use messages::MessageKey;
 pub use places::BirthPlaces;
-pub use provider::CodiceFiscaleServiceProvider;
+pub use provider::{CodiceFiscaleServiceProvider, RELOAD_TICK};
 pub use rule::CodiceFiscaleRule;

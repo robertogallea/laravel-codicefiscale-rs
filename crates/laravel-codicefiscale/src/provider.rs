@@ -1,20 +1,33 @@
 //! The service provider: config section and shared repository.
 
 use std::io::ErrorKind;
+use std::sync::Arc;
 
 use codicefiscale::{BirthPlaceDataset, DatasetError, InMemoryBirthPlaceRepository};
 use laravel::config::{Config, Env};
-use laravel::container::{Container, Registrar};
+use laravel::container::{Container, Inject, Registrar};
 use laravel::foundation::ServiceProvider;
+use laravel::time::ToSpan;
 
+use crate::command::UpdatePlaces;
 use crate::config::CodiceFiscaleConfig;
-use crate::places::BirthPlaces;
+use crate::places::{BirthPlaces, Stamp};
+
+/// The name of the tick that reloads the dataset when its file is replaced.
+pub const RELOAD_TICK: &str = "codice-fiscale:reload-places";
+
+async fn reload_places(places: Inject<BirthPlaces>) -> laravel::Result<()> {
+    let places: Arc<BirthPlaces> = places.into();
+    places.reload_if_changed().await?;
+    Ok(())
+}
 
 /// Wires the package into an application: add it with
 /// `providers.add(CodiceFiscaleServiceProvider)`.
 ///
 /// It sets the [`CodiceFiscaleConfig`] section, registers [`BirthPlaces`] as a
-/// shared singleton, and loads the dataset file when the application boots. A
+/// shared singleton, loads the dataset file when the application boots, and
+/// registers a tick ([`RELOAD_TICK`]) that picks up a replaced dataset file. A
 /// missing dataset file is not an error: the application boots with an empty
 /// repository and logs a warning. A file that exists but cannot be read, or
 /// that declares an unknown format version, stops the boot.
@@ -27,9 +40,26 @@ impl ServiceProvider for CodiceFiscaleServiceProvider {
     }
 
     fn register(&self, app: &mut Registrar) {
+        app.commands().add::<UpdatePlaces>();
+        let interval = app
+            .config()
+            .section::<CodiceFiscaleConfig>()
+            .reload_interval_secs;
+        if interval > 0 {
+            app.ticks()
+                .every(i64::from(interval).seconds(), reload_places)
+                .name(RELOAD_TICK);
+        }
         app.singleton(|app| async move {
-            let path = &app.config().section::<CodiceFiscaleConfig>().dataset_path;
-            let repository = match BirthPlaceDataset::load(path) {
+            let path = app
+                .config()
+                .section::<CodiceFiscaleConfig>()
+                .dataset_path
+                .clone();
+            // Stamp before loading: a file replaced in between is then
+            // reloaded once more, never missed.
+            let stamp = Stamp::of(&path);
+            let repository = match BirthPlaceDataset::load(&path) {
                 Ok(dataset) => dataset.into_repository(),
                 Err(DatasetError::Io(error)) if error.kind() == ErrorKind::NotFound => {
                     tracing::warn!(
@@ -41,7 +71,7 @@ impl ServiceProvider for CodiceFiscaleServiceProvider {
                 }
                 Err(error) => return Err(laravel::Error::from(error)),
             };
-            Ok(BirthPlaces::new(repository))
+            Ok(BirthPlaces::new(repository, path, stamp))
         });
     }
 
