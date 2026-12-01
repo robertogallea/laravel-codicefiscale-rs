@@ -189,3 +189,83 @@ async fn the_label_is_the_attribute() {
         ["The tax code has an invalid check character."]
     );
 }
+
+#[laravel::input]
+#[validate(anyone)]
+struct ItalianRegistration {
+    #[validate(required, CodiceFiscaleRule::new().locale(Locale::It))]
+    codice_fiscale: String,
+}
+
+#[laravel::input]
+#[validate(anyone)]
+struct EnglishRegistration {
+    #[validate(required, CodiceFiscaleRule::new().locale(Locale::En))]
+    codice_fiscale: String,
+}
+
+#[laravel::test]
+async fn a_rule_with_an_italian_locale_gives_italian_messages_when_the_configured_locale_is_en() {
+    let app = support::app_with([("CODICEFISCALE_LOCALE", "en".to_owned())], |_| {});
+    let input = ItalianRegistration {
+        codice_fiscale: "RSSMRA95E05H501A".into(),
+    };
+
+    assert_eq!(
+        support::messages_of(&app, input).await,
+        ["Il campo codice fiscale presenta un carattere di controllo non valido."]
+    );
+}
+
+#[laravel::test]
+async fn a_rule_with_an_english_locale_gives_english_messages_when_the_configured_locale_is_it() {
+    let app = support::app_with([("CODICEFISCALE_LOCALE", "it".to_owned())], |_| {});
+    let input = EnglishRegistration {
+        codice_fiscale: "RSSMRA95E05H501A".into(),
+    };
+
+    assert_eq!(
+        support::messages_of(&app, input).await,
+        ["The codice fiscale has an invalid check character."]
+    );
+}
+
+#[laravel::test]
+async fn every_sentence_of_a_several_failure_message_is_in_the_rules_locale() {
+    let app = support::app_with([("CODICEFISCALE_LOCALE", "en".to_owned())], |_| {});
+    // invalid_checksum, invalid_date and unknown_birth_place (corpus).
+    let input = ItalianRegistration {
+        codice_fiscale: "RSSMRA95D31F205A".into(),
+    };
+
+    assert_eq!(
+        support::messages_of(&app, input).await,
+        [concat!(
+            "Il campo codice fiscale presenta un carattere di controllo non valido. ",
+            "Il campo codice fiscale codifica una data inesistente. ",
+            "Il campo codice fiscale fa riferimento a un luogo di nascita non riconosciuto."
+        )]
+    );
+}
+
+#[laravel::test]
+async fn a_config_override_wins_over_the_rules_locale() {
+    let app = support::app_with(
+        [
+            ("CODICEFISCALE_LOCALE", "en".to_owned()),
+            (
+                "CODICEFISCALE_MESSAGE_INVALID_CHECKSUM",
+                "Check :attribute again.".to_owned(),
+            ),
+        ],
+        |_| {},
+    );
+    let input = ItalianRegistration {
+        codice_fiscale: "RSSMRA95E05H501A".into(),
+    };
+
+    assert_eq!(
+        support::messages_of(&app, input).await,
+        ["Check codice fiscale again."]
+    );
+}

@@ -1,3 +1,5 @@
 # Validation messages ship in English and Italian, selected by package config, because the framework has no i18n
 
 Laravel for Rust (0.1, December 2026) has no translation mechanism. Its rule messages are plain template strings. PHP ADR-0010 gives one message per validation failure in English and Italian, and Italian messages are a main reason Italian apps use the package. The adapter therefore ships both message sets itself. A package config section selects the locale (default `en`) and can override any single message. Message keys are the same as PHP's, so they can move to framework i18n once it exists. Depending on a third-party localization crate was rejected because that crate was days old at the time.
+
+Later (#16): a rule can also take its own `Locale` with `.locale(..)`, which overrides the configured locale for that rule's messages. A config message override still wins. Since the framework still has no request locale, an app that offers both languages validates with one input type per language.

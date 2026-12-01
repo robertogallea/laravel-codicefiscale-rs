@@ -34,9 +34,25 @@ The framework has no package auto-discovery: `providers.add(CodiceFiscaleService
 
 - **`CodiceFiscaleRule::new()`** in `#[validate(...)]` checks format, check character and semantics, with built-in English and Italian messages (`CODICEFISCALE_LOCALE`).
 - **`CodiceFiscaleMatchRule`** cross-checks sibling input fields: add one entry per field (`first_name("nome")`, `last_name`, `birth_date`, `birth_place`, `gender`). An absent or blank sibling is skipped.
+- **A locale per rule**: `CodiceFiscaleRule::new().locale(Locale::It)` and `CodiceFiscaleMatchRule::gender("sesso").locale(Locale::It)` write that rule's messages in the given `Locale`, overriding `CODICEFISCALE_LOCALE` for it (the framework has no request locale). Set it on each `CodiceFiscaleMatchRule` entry you want translated. A `CODICEFISCALE_MESSAGE_<KEY>` override still wins over the built-in message.
 - **`CodiceFiscaleColumn`** and **`LenientCodiceFiscaleColumn`** are model field types, behind the `model` feature. The strict one fails to load a row holding an invalid value; the lenient one reads NULL and invalid values as `None`. Both convert to and from `CodiceFiscale`.
 - **`fake_codice_fiscale(&mut Faker)`**, behind the `fake` feature, gives a factory a random valid codice fiscale from `Faker`'s own methods, so `Faker::seed` keeps it reproducible. It is built from ten fixed municipalities and needs no dataset; it is not for a specific person.
 - **`codice-fiscale:update-places`** downloads the ANPR, ISTAT and MAECI sources and writes the birthplace dataset file. Run it once before any semantic validation or birthplace lookup can succeed; until then every code fails with `unknown_birth_place`. It never touches the app's database, and the package never schedules it: schedule it in the app if you want it.
+
+```rust,no_run
+use laravel_codicefiscale::{CodiceFiscaleMatchRule, CodiceFiscaleRule, Locale};
+
+#[laravel::input]
+struct Registration {
+    #[validate(
+        required,
+        CodiceFiscaleRule::new().locale(Locale::It),
+        CodiceFiscaleMatchRule::gender("sesso").locale(Locale::It)
+    )]
+    codice_fiscale: String,
+    sesso: Option<String>,
+}
+```
 
 ## Before writing code
 

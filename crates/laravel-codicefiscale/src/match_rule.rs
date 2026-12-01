@@ -8,7 +8,7 @@ use codicefiscale::{
 };
 use laravel::validation::{Field, InputValue, Message, RuleError, ValidationRule};
 
-use crate::config::CodiceFiscaleConfig;
+use crate::config::{CodiceFiscaleConfig, Locale};
 use crate::messages::MessageKey;
 use crate::places::BirthPlaces;
 use crate::rule::template;
@@ -49,6 +49,7 @@ use crate::rule::template;
 pub struct CodiceFiscaleMatchRule {
     person_field: PersonField,
     sibling: String,
+    locale: Option<Locale>,
 }
 
 impl CodiceFiscaleMatchRule {
@@ -81,7 +82,17 @@ impl CodiceFiscaleMatchRule {
         Self {
             person_field,
             sibling: sibling.into(),
+            locale: None,
         }
+    }
+
+    /// Writes this rule's message in `locale`, whatever `CODICEFISCALE_LOCALE`
+    /// says. Each sibling entry takes its own locale. A config message
+    /// override still wins over the built-in message.
+    #[must_use]
+    pub fn locale(mut self, locale: Locale) -> Self {
+        self.locale = Some(locale);
+        self
     }
 
     /// The sibling's value as a person with only this field set, or `None`
@@ -146,7 +157,7 @@ impl ValidationRule for CodiceFiscaleMatchRule {
         let result = Matcher::with_parser(parser).compare(&cf, person);
         if result.mismatched().contains(&self.person_field) {
             return Err(field.reject(
-                Message::new(template(config, MessageKey::Mismatch))
+                Message::new(template(config, self.locale, MessageKey::Mismatch))
                     .with("field", self.sibling.clone()),
             ));
         }
