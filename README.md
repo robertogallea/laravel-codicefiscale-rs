@@ -33,10 +33,10 @@ Parsing is structural only and needs no birthplace data. Malformed input returns
 
 ## Tests
 
-`cargo test --workspace`. The golden harness lives in the core crate at `crates/codicefiscale/tests/golden_structural.rs` and reads `tests/golden/structural.json` from the workspace root through `CARGO_MANIFEST_DIR`, so the corpus stays where ADR-0009 puts it. Hand-ported PHP unit tests are in `crates/codicefiscale/tests/php_ported.rs`.
+`cargo test --workspace`. The golden harness lives in the core crate at `crates/codicefiscale/tests/golden_structural.rs` and reads `tests/golden/structural.json` from the workspace root through `CARGO_MANIFEST_DIR`, so the corpus stays where ADR-0009 puts it. The birthplace sections of `tests/golden/domain.json` run in `golden_domain.rs`. Hand-ported PHP unit tests are in `crates/codicefiscale/tests/php_ported.rs` and `birthplace_ported.rs`.
 
 ## Minimum supported Rust version
 
-Core: 1.85, the first release with edition 2024 (found by trying 1.84, which cannot parse the manifest, and 1.85, which builds and passes the tests). Adapter: 1.99, the framework's. Both are checked in CI.
+Core: 1.85, the first release with edition 2024 (found by trying 1.84, which cannot parse the manifest, and 1.85, which builds and passes the tests; adding `jiff` and `serde` did not raise it, as `cargo +1.85 check` confirms). Adapter: 1.99, the framework's. Both are checked in CI.
 
 Domain terms are defined in [`CONTEXT.md`](CONTEXT.md); decisions are in [`docs/adr`](docs/adr).

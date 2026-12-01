@@ -1,0 +1,184 @@
+//! Runs the birthplace sections of the domain golden corpus (`dataset`,
+//! `birthplaces`, `name_search`) against the public API (ADR-0009).
+//!
+//! The corpus lives at `tests/golden/domain.json` in the workspace root and is
+//! exported from the PHP package; it is never edited by hand. The repository
+//! is loaded from the corpus's own `dataset` section until the source parsers
+//! land (#4).
+
+use codicefiscale::{
+    BirthPlace, BirthPlaceCode, BirthPlaceRepository, InMemoryBirthPlaceRepository,
+};
+use jiff::civil::Date;
+use serde_json::{Value, json};
+
+fn corpus() -> Value {
+    let path = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../tests/golden/domain.json"
+    );
+    let text = std::fs::read_to_string(path).expect("domain golden corpus is readable");
+    let corpus: Value = serde_json::from_str(&text).expect("corpus is valid JSON");
+    assert_eq!(corpus["header"]["corpus_format_version"], 1);
+    corpus
+}
+
+fn section(corpus: &Value, name: &str) -> Vec<Value> {
+    let cases = corpus["sections"][name]
+        .as_array()
+        .unwrap_or_else(|| panic!("section `{name}` is missing"))
+        .clone();
+    assert!(!cases.is_empty(), "section `{name}` is empty");
+    cases
+}
+
+fn date(value: &Value) -> Date {
+    value
+        .as_str()
+        .expect("date string")
+        .parse()
+        .expect("valid date")
+}
+
+fn opt_date(value: &Value) -> Option<Date> {
+    (!value.is_null()).then(|| date(value))
+}
+
+fn str_of(value: &Value) -> String {
+    value.as_str().expect("string").to_owned()
+}
+
+/// A corpus record to a `BirthPlace`. The corpus writes a missing ISTAT code
+/// as `""`; the Rust type uses `None`.
+fn place(record: &Value) -> BirthPlace {
+    let code = str_of(&record["code"]).parse().expect("valid code");
+    let (name, valid_from, valid_to) = (
+        str_of(&record["name"]),
+        date(&record["valid_from"]),
+        opt_date(&record["valid_to"]),
+    );
+    match record["kind"].as_str().unwrap() {
+        "domestic" => BirthPlace::Domestic {
+            code,
+            name,
+            province: str_of(&record["province"]),
+            istat_code: Some(str_of(&record["istat_code"])).filter(|s| !s.is_empty()),
+            valid_from,
+            valid_to,
+        },
+        "foreign" => BirthPlace::Foreign {
+            code,
+            name,
+            country: str_of(&record["country_code"])
+                .parse()
+                .expect("valid country"),
+            valid_from,
+            valid_to,
+        },
+        other => panic!("unknown kind {other}"),
+    }
+}
+
+/// A `BirthPlace` back to the corpus's record shape, so cases compare as the
+/// PHP package emitted them.
+fn record(place: &BirthPlace) -> Value {
+    json!({
+        "kind": if place.is_domestic() { "domestic" } else { "foreign" },
+        "code": place.code().as_str(),
+        "name": place.name(),
+        "province": place.province(),
+        "istat_code": if place.is_domestic() {
+            Some(place.istat_code().unwrap_or(""))
+        } else {
+            None
+        },
+        "country_code": place.country().map(|c| c.as_str()),
+        "valid_from": place.valid_from().to_string(),
+        "valid_to": place.valid_to().map(|d| d.to_string()),
+    })
+}
+
+fn records(places: &[BirthPlace]) -> Vec<Value> {
+    places.iter().map(record).collect()
+}
+
+fn repository(corpus: &Value) -> InMemoryBirthPlaceRepository {
+    InMemoryBirthPlaceRepository::new(section(corpus, "dataset").iter().map(place))
+}
+
+#[test]
+fn dataset_is_faithfully_represented() {
+    let corpus = corpus();
+    let cases = section(&corpus, "dataset");
+    let roundtripped: Vec<Value> = cases.iter().map(|c| record(&place(c))).collect();
+    assert_eq!(roundtripped, cases);
+}
+
+#[test]
+fn dataset_eras_resolve_per_code() {
+    let corpus = corpus();
+    let repo = repository(&corpus);
+    let cases = section(&corpus, "dataset");
+    let mut codes: Vec<&str> = cases.iter().map(|c| c["code"].as_str().unwrap()).collect();
+    codes.sort_unstable();
+    codes.dedup();
+    for code in codes {
+        let expected: Vec<&Value> = cases.iter().filter(|c| c["code"] == code).collect();
+        let eras = repo.eras(&code.parse().unwrap());
+        assert_eq!(eras.len(), expected.len(), "eras of {code}");
+    }
+}
+
+#[test]
+fn birthplaces() {
+    let corpus = corpus();
+    let repo = repository(&corpus);
+    for case in section(&corpus, "birthplaces") {
+        let code: BirthPlaceCode = str_of(&case["code"]).parse().unwrap();
+        let birth_date = date(&case["birth_date"]);
+        let label = format!("{code} born {birth_date}");
+
+        assert_eq!(
+            Value::Array(records(&repo.eras(&code))),
+            case["eras"],
+            "eras, {label}"
+        );
+        assert_eq!(
+            json!(repo.is_attributable(&code, birth_date)),
+            case["attributable"],
+            "attributable, {label}"
+        );
+        assert_eq!(
+            repo.attributable_era(&code, birth_date)
+                .as_ref()
+                .map(record)
+                .unwrap_or(Value::Null),
+            case["attributable_era"],
+            "attributable era, {label}"
+        );
+        assert_eq!(
+            repo.find(&code, birth_date)
+                .as_ref()
+                .map(record)
+                .unwrap_or(Value::Null),
+            case["valid_on_birth_date"],
+            "valid on birth date, {label}"
+        );
+    }
+}
+
+#[test]
+fn name_search() {
+    let corpus = corpus();
+    let repo = repository(&corpus);
+    for case in section(&corpus, "name_search") {
+        let query = case["query"].as_str().unwrap();
+        let on = opt_date(&case["on"]);
+        let limit = case["limit"].as_u64().map(|n| usize::try_from(n).unwrap());
+        assert_eq!(
+            Value::Array(records(&repo.search(query, on, limit))),
+            case["results"],
+            "search {query:?} on {on:?} limit {limit:?}"
+        );
+    }
+}

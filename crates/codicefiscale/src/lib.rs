@@ -13,10 +13,18 @@
 //! assert_eq!(cf.canonical().as_str(), "RSSMRA95E05F205Z");
 //! ```
 
+mod birthplace;
 pub mod checksum;
 mod codice_fiscale;
+mod dataset;
 mod omocodia;
+mod place_name;
+mod repository;
 
+pub use birthplace::{BirthPlace, BirthPlaceCode, CountryCode, ParseCodeError};
 pub use checksum::CheckCharacterError;
 pub use codice_fiscale::{CodiceFiscale, ParseCodiceFiscaleError};
+pub use dataset::{BirthPlaceDataset, DatasetError, DatasetHeader, FORMAT_VERSION};
 pub use omocodia::{OMOCODIA_POSITIONS, OmocodiaPositions};
+pub use place_name::normalize_place_name;
+pub use repository::{BirthPlaceRepository, InMemoryBirthPlaceRepository, attributable_era};
