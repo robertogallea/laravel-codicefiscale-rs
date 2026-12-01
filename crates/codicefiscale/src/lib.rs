@@ -20,6 +20,8 @@ mod dataset;
 mod omocodia;
 mod place_name;
 mod repository;
+#[cfg(feature = "sources")]
+pub mod sources;
 
 pub use birthplace::{BirthPlace, BirthPlaceCode, CountryCode, ParseCodeError};
 pub use checksum::CheckCharacterError;

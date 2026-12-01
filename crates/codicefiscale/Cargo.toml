@@ -9,10 +9,19 @@ rust-version = "1.85"
 
 [features]
 default = []
+# The ANPR/ISTAT/MAECI source parsers, source priority and the retired-code
+# fixed list (ADR-0011). Bytes in, records out; no network I/O.
+sources = ["dep:csv", "dep:calamine"]
 
 [dependencies]
+calamine = { version = "0.35.0", default-features = false, optional = true }
+csv = { version = "1.4.0", default-features = false, optional = true }
 jiff = { version = "0.2", default-features = false, features = ["std", "serde"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 
 [dev-dependencies]
+# Self-reference so a plain `cargo test` (and `cargo test --workspace`) builds
+# the test targets with `sources` on, without `required-features` silently
+# skipping them. Dev-dependencies never reach a normal build.
+codicefiscale = { path = ".", features = ["sources"] }

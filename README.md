@@ -31,12 +31,30 @@ assert_eq!(cf.omocodia_variant(last_digit).as_str(), "RSSMRA95E05F20RU");
 
 Parsing is structural only and needs no birthplace data. Malformed input returns a typed error and never panics.
 
+## Building a birthplace dataset (`sources` feature)
+
+Birthplace data is never bundled (ADR-0001). With the optional `sources` feature the core turns the downloaded ANPR, ISTAT and MAECI files into a dataset, with no network I/O: you download the bytes, the core parses and merges them.
+
+```rust,ignore
+use codicefiscale::sources::{build_dataset, Download, SourceFiles};
+
+let dataset = build_dataset(&SourceFiles {
+    anpr_comuni: Download { content: &anpr_csv, downloaded_on },
+    istat_suppressed_comuni: Download { content: vec![&page1, &page2], downloaded_on },
+    maeci_stati_esteri: Download { content: &maeci_xlsx, downloaded_on },
+    istat_historical_countries: Download { content: &istat_json, downloaded_on },
+})?;
+dataset.save("places.json")?;
+```
+
+ANPR wins a code over ISTAT's suppressed comuni; ISTAT's historical countries win over MAECI (`Z501` stays Antille olandesi); the fixed list of retired codes is always added. Without the feature the core depends on neither a CSV nor an XLSX crate.
+
 ## Tests
 
-`cargo test --workspace`. The golden harness lives in the core crate at `crates/codicefiscale/tests/golden_structural.rs` and reads `tests/golden/structural.json` from the workspace root through `CARGO_MANIFEST_DIR`, so the corpus stays where ADR-0009 puts it. The birthplace sections of `tests/golden/domain.json` run in `golden_domain.rs`. Hand-ported PHP unit tests are in `crates/codicefiscale/tests/php_ported.rs` and `birthplace_ported.rs`.
+`cargo test --workspace`. The core's tests that need `sources` get it from a self-referencing dev-dependency in `crates/codicefiscale/Cargo.toml`, so a plain `cargo test` runs them (a `required-features` setting would skip them silently); dev-dependencies never reach a normal build. The golden harness lives in the core crate at `crates/codicefiscale/tests/golden_structural.rs` and reads `tests/golden/structural.json` from the workspace root through `CARGO_MANIFEST_DIR`, so the corpus stays where ADR-0009 puts it. The birthplace sections of `tests/golden/domain.json` run in `golden_domain.rs` against a dataset built from the PHP fixtures in `tests/golden/fixtures/`, which must equal the corpus's `dataset` section record by record. Hand-ported PHP unit tests are in `crates/codicefiscale/tests/php_ported.rs`, `birthplace_ported.rs` and, for the importers, `sources_ported.rs`.
 
 ## Minimum supported Rust version
 
-Core: 1.85, the first release with edition 2024 (found by trying 1.84, which cannot parse the manifest, and 1.85, which builds and passes the tests; adding `jiff` and `serde` did not raise it, as `cargo +1.85 check` confirms). Adapter: 1.99, the framework's. Both are checked in CI.
+Core: 1.85, the first release with edition 2024 (found by trying 1.84, which cannot parse the manifest, and 1.85, which builds and passes the tests; adding `jiff` and `serde` did not raise it, nor did the `sources` feature with `csv` and `calamine` 0.35, as `cargo +1.85 check --all-features` confirms). Adapter: 1.99, the framework's. Both are checked in CI.
 
 Domain terms are defined in [`CONTEXT.md`](CONTEXT.md); decisions are in [`docs/adr`](docs/adr).

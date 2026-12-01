@@ -3,11 +3,16 @@
 //!
 //! The corpus lives at `tests/golden/domain.json` in the workspace root and is
 //! exported from the PHP package; it is never edited by hand. The repository
-//! is loaded from the corpus's own `dataset` section until the source parsers
-//! land (#4).
+//! every case runs against is built from the PHP fixture files in
+//! `tests/golden/fixtures/` through the `sources` parsers, and
+//! `built_dataset_equals_the_corpus_records` pins the build to the corpus's
+//! `dataset` section record by record. The `sources` feature is on for this
+//! test through the crate's self-referencing dev-dependency.
 
+use codicefiscale::sources::{Download, SourceFiles, build_dataset};
 use codicefiscale::{
-    BirthPlace, BirthPlaceCode, BirthPlaceRepository, InMemoryBirthPlaceRepository,
+    BirthPlace, BirthPlaceCode, BirthPlaceDataset, BirthPlaceRepository,
+    InMemoryBirthPlaceRepository,
 };
 use jiff::civil::Date;
 use serde_json::{Value, json};
@@ -102,8 +107,45 @@ fn records(places: &[BirthPlace]) -> Vec<Value> {
     places.iter().map(record).collect()
 }
 
-fn repository(corpus: &Value) -> InMemoryBirthPlaceRepository {
-    InMemoryBirthPlaceRepository::new(section(corpus, "dataset").iter().map(place))
+/// The dataset the corpus was exported from, rebuilt from the PHP fixtures.
+fn built_dataset() -> BirthPlaceDataset {
+    let fixture = |name: &str| {
+        std::fs::read(format!(
+            "{}/../../tests/golden/fixtures/{name}",
+            env!("CARGO_MANIFEST_DIR")
+        ))
+        .unwrap_or_else(|e| panic!("fixture {name}: {e}"))
+    };
+    let (anpr, istat_comuni, maeci, istat_paesi) = (
+        fixture("anpr_comuni_sample.csv"),
+        fixture("istat_comuni_soppressi_sample.json"),
+        fixture("tabella_2_statiesteri_sample.xlsx"),
+        fixture("istat_storico_paesi_esteri_sample.json"),
+    );
+    let downloaded_on = "2026-11-16".parse().unwrap();
+    build_dataset(&SourceFiles {
+        anpr_comuni: Download {
+            content: &anpr,
+            downloaded_on,
+        },
+        istat_suppressed_comuni: Download {
+            content: vec![&istat_comuni],
+            downloaded_on,
+        },
+        maeci_stati_esteri: Download {
+            content: &maeci,
+            downloaded_on,
+        },
+        istat_historical_countries: Download {
+            content: &istat_paesi,
+            downloaded_on,
+        },
+    })
+    .expect("the PHP fixtures build a dataset")
+}
+
+fn repository() -> InMemoryBirthPlaceRepository {
+    built_dataset().into_repository()
 }
 
 #[test]
@@ -115,9 +157,21 @@ fn dataset_is_faithfully_represented() {
 }
 
 #[test]
+fn built_dataset_equals_the_corpus_records() {
+    let corpus = corpus();
+    let expected = section(&corpus, "dataset");
+    assert_eq!(expected.len(), 848);
+    let built: Vec<Value> = built_dataset().places().map(record).collect();
+    assert_eq!(built.len(), expected.len(), "record count");
+    for (i, (got, want)) in built.iter().zip(&expected).enumerate() {
+        assert_eq!(got, want, "record {i}");
+    }
+}
+
+#[test]
 fn dataset_eras_resolve_per_code() {
     let corpus = corpus();
-    let repo = repository(&corpus);
+    let repo = repository();
     let cases = section(&corpus, "dataset");
     let mut codes: Vec<&str> = cases.iter().map(|c| c["code"].as_str().unwrap()).collect();
     codes.sort_unstable();
@@ -132,7 +186,7 @@ fn dataset_eras_resolve_per_code() {
 #[test]
 fn birthplaces() {
     let corpus = corpus();
-    let repo = repository(&corpus);
+    let repo = repository();
     for case in section(&corpus, "birthplaces") {
         let code: BirthPlaceCode = str_of(&case["code"]).parse().unwrap();
         let birth_date = date(&case["birth_date"]);
@@ -170,7 +224,7 @@ fn birthplaces() {
 #[test]
 fn name_search() {
     let corpus = corpus();
-    let repo = repository(&corpus);
+    let repo = repository();
     for case in section(&corpus, "name_search") {
         let query = case["query"].as_str().unwrap();
         let on = opt_date(&case["on"]);

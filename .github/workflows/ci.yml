@@ -14,7 +14,11 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
+      # The core's own tests enable `sources` through a self-referencing
+      # dev-dependency, so the plain run covers them; --all-features also
+      # covers the features of every crate.
       - run: cargo test --workspace
+      - run: cargo test --workspace --all-features
 
   clippy:
     runs-on: ubuntu-latest
@@ -23,7 +27,7 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: clippy
-      - run: cargo clippy --workspace --all-targets -- -D warnings
+      - run: cargo clippy --workspace --all-targets --all-features -- -D warnings
 
   fmt:
     runs-on: ubuntu-latest
@@ -35,8 +39,9 @@ jobs:
       - run: cargo fmt --all --check
 
   # Each crate's `rust-version` is checked on its own toolchain. The core's
-  # MSRV (1.85) is the floor for edition 2024; the adapter follows the
-  # framework (1.99).
+  # MSRV (1.85) is the floor for edition 2024 and holds with `sources` on
+  # (--all-features): csv and calamine 0.35 build on it. The adapter follows
+  # the framework (1.99).
   msrv:
     runs-on: ubuntu-latest
     strategy:
@@ -62,3 +67,10 @@ jobs:
         with:
           targets: wasm32-unknown-unknown
       - run: cargo build -p codicefiscale --target wasm32-unknown-unknown --no-default-features
+      # Without `sources` the core carries no CSV, XLSX or other source
+      # dependency (ADR-0011).
+      - run: |
+          if cargo tree -p codicefiscale -e normal --no-default-features | grep -E 'csv|calamine|zip|quick-xml'; then
+            echo "source dependencies leaked into the default build" >&2
+            exit 1
+          fi
