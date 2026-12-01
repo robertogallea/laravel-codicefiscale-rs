@@ -5,7 +5,7 @@ use std::sync::Arc;
 use codicefiscale::{DefaultBirthDateResolver, Parser, Validator};
 use laravel::validation::{Field, Message, RuleError, ValidationRule};
 
-use crate::config::CodiceFiscaleConfig;
+use crate::config::{CodiceFiscaleConfig, Locale};
 use crate::messages::MessageKey;
 use crate::places::BirthPlaces;
 
@@ -17,17 +17,27 @@ use crate::places::BirthPlaces;
 ///
 /// The framework's custom rules return one message per rule. When a code has
 /// several failures (PHP reports one message for each), this rule's single
-/// message holds all of them, each in the configured locale, separated by a
-/// space. To compare the code with sibling input fields, add one
-/// [`CodiceFiscaleMatchRule`](crate::CodiceFiscaleMatchRule) entry per field:
-/// separate entries are separate messages.
+/// message holds all of them, each in the rule's locale (or the configured
+/// one), separated by a space. To compare the code with sibling input fields,
+/// add one [`CodiceFiscaleMatchRule`](crate::CodiceFiscaleMatchRule) entry per
+/// field: separate entries are separate messages.
 #[derive(Debug, Clone, Default)]
-pub struct CodiceFiscaleRule {}
+pub struct CodiceFiscaleRule {
+    locale: Option<Locale>,
+}
 
 impl CodiceFiscaleRule {
     /// A rule that checks the codice fiscale on its own.
     pub fn new() -> Self {
         Self::default()
+    }
+
+    /// Writes this rule's messages in `locale`, whatever `CODICEFISCALE_LOCALE`
+    /// says. A config message override still wins over the built-in message.
+    #[must_use]
+    pub fn locale(mut self, locale: Locale) -> Self {
+        self.locale = Some(locale);
+        self
     }
 }
 
@@ -66,7 +76,7 @@ impl ValidationRule for CodiceFiscaleRule {
 
         let mut messages: Vec<String> = Vec::new();
         for key in keys {
-            let template = template(config, key);
+            let template = template(config, self.locale, key);
             if let RuleError::Invalid(message) = field.reject(Message::new(template))
                 && messages.last() != Some(&message)
             {
@@ -78,10 +88,14 @@ impl ValidationRule for CodiceFiscaleRule {
 }
 
 /// The message template for `key`: the config override, else the built-in one
-/// in the configured locale.
-pub(crate) fn template(config: &CodiceFiscaleConfig, key: MessageKey) -> String {
-    config
-        .messages
-        .get(&key)
-        .map_or_else(|| key.template(config.locale).to_owned(), Clone::clone)
+/// in the rule's locale, else in the configured locale.
+pub(crate) fn template(
+    config: &CodiceFiscaleConfig,
+    locale: Option<Locale>,
+    key: MessageKey,
+) -> String {
+    config.messages.get(&key).map_or_else(
+        || key.template(locale.unwrap_or(config.locale)).to_owned(),
+        Clone::clone,
+    )
 }

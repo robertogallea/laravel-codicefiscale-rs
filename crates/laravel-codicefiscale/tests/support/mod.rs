@@ -10,6 +10,7 @@ use codicefiscale::sources::{Download, SourceFiles, build_dataset};
 use laravel::Application;
 use laravel::foundation::ApplicationBuilder;
 use laravel::http::client::{FakeHandler, FakeResponse, HttpFake, Request, response};
+use laravel::validation::{Validate, ValidationError};
 use laravel_codicefiscale::CodiceFiscaleServiceProvider;
 use tempfile::TempDir;
 
@@ -247,4 +248,19 @@ pub fn fresh_dataset_path() -> (TempDir, PathBuf) {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("codicefiscale/places.json");
     (dir, path)
+}
+
+/// Boots `app` and validates `input` in its scope, returning the messages for
+/// the `codice_fiscale` field (none when the input is valid).
+pub async fn messages_of<T: Validate + Sync>(app: &Application, input: T) -> Vec<String> {
+    app.boot().await.expect("the application boots");
+    match app.scope(async || input.validate().await).await {
+        Ok(()) => Vec::new(),
+        Err(ValidationError::Invalid(errors)) => errors
+            .errors()
+            .get("codice_fiscale")
+            .cloned()
+            .unwrap_or_default(),
+        Err(ValidationError::Failed(error)) => panic!("validation could not run: {error}"),
+    }
 }

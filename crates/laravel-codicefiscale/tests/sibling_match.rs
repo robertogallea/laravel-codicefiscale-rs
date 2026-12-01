@@ -6,7 +6,7 @@ mod support;
 
 use laravel::Application;
 use laravel::validation::{Validate, ValidationError};
-use laravel_codicefiscale::{CodiceFiscaleMatchRule, CodiceFiscaleRule};
+use laravel_codicefiscale::{CodiceFiscaleMatchRule, CodiceFiscaleRule, Locale};
 
 /// A person's data as a form would submit it; the field names are the
 /// application's own, not the core's.
@@ -288,5 +288,151 @@ async fn the_label_is_the_attribute_of_the_mismatch() {
     assert_eq!(
         errors.errors()["code"],
         ["The tax code does not match the provided sesso."]
+    );
+}
+
+#[laravel::input]
+#[validate(anyone)]
+struct ItalianMatch {
+    #[validate(
+        required,
+        CodiceFiscaleRule::new(),
+        CodiceFiscaleMatchRule::first_name("nome").locale(Locale::It),
+        CodiceFiscaleMatchRule::last_name("cognome").locale(Locale::It),
+        CodiceFiscaleMatchRule::birth_date("data_nascita").locale(Locale::It),
+        CodiceFiscaleMatchRule::birth_place("luogo_nascita").locale(Locale::It),
+        CodiceFiscaleMatchRule::gender("sesso").locale(Locale::It)
+    )]
+    codice_fiscale: String,
+    nome: Option<serde_json::Value>,
+    cognome: Option<serde_json::Value>,
+    data_nascita: Option<serde_json::Value>,
+    luogo_nascita: Option<serde_json::Value>,
+    sesso: Option<serde_json::Value>,
+}
+
+#[laravel::input]
+#[validate(anyone)]
+struct EnglishMatch {
+    #[validate(
+        required,
+        CodiceFiscaleRule::new(),
+        CodiceFiscaleMatchRule::first_name("nome").locale(Locale::En),
+        CodiceFiscaleMatchRule::last_name("cognome").locale(Locale::En),
+        CodiceFiscaleMatchRule::birth_date("data_nascita").locale(Locale::En),
+        CodiceFiscaleMatchRule::birth_place("luogo_nascita").locale(Locale::En),
+        CodiceFiscaleMatchRule::gender("sesso").locale(Locale::En)
+    )]
+    codice_fiscale: String,
+    nome: Option<serde_json::Value>,
+    cognome: Option<serde_json::Value>,
+    data_nascita: Option<serde_json::Value>,
+    luogo_nascita: Option<serde_json::Value>,
+    sesso: Option<serde_json::Value>,
+}
+
+/// Mario Rossi's data with exactly one sibling wrong, one case per sibling.
+const SIBLINGS: [&str; 5] = ["nome", "cognome", "data_nascita", "luogo_nascita", "sesso"];
+
+fn one_mismatch(sibling: &str) -> [Option<serde_json::Value>; 5] {
+    let mut siblings = [
+        Some("Mario".into()),
+        Some("Rossi".into()),
+        Some("1995-05-05".into()),
+        Some("H501".into()),
+        Some("M".into()),
+    ];
+    let wrong: serde_json::Value = match sibling {
+        "nome" => "Luigi".into(),
+        "cognome" => "Bianchi".into(),
+        "data_nascita" => "1990-01-01".into(),
+        "luogo_nascita" => "F205".into(),
+        _ => "F".into(),
+    };
+    let index = SIBLINGS
+        .iter()
+        .position(|name| *name == sibling)
+        .expect("a known sibling");
+    siblings[index] = Some(wrong);
+    siblings
+}
+
+#[laravel::test]
+async fn each_sibling_with_an_italian_locale_gives_italian_messages_when_the_configured_locale_is_en()
+ {
+    let app = support::app_with([("CODICEFISCALE_LOCALE", "en".to_owned())], |_| {});
+
+    for sibling in SIBLINGS {
+        let [nome, cognome, data_nascita, luogo_nascita, sesso] = one_mismatch(sibling);
+        let input = ItalianMatch {
+            codice_fiscale: "RSSMRA95E05H501W".into(),
+            nome,
+            cognome,
+            data_nascita,
+            luogo_nascita,
+            sesso,
+        };
+
+        assert_eq!(
+            support::messages_of(&app, input).await,
+            [format!(
+                "Il campo codice fiscale non corrisponde al valore fornito per {sibling}."
+            )],
+            "{sibling}"
+        );
+    }
+}
+
+#[laravel::test]
+async fn each_sibling_with_an_english_locale_gives_english_messages_when_the_configured_locale_is_it()
+ {
+    let app = support::app_with([("CODICEFISCALE_LOCALE", "it".to_owned())], |_| {});
+
+    for sibling in SIBLINGS {
+        let [nome, cognome, data_nascita, luogo_nascita, sesso] = one_mismatch(sibling);
+        let input = EnglishMatch {
+            codice_fiscale: "RSSMRA95E05H501W".into(),
+            nome,
+            cognome,
+            data_nascita,
+            luogo_nascita,
+            sesso,
+        };
+
+        assert_eq!(
+            support::messages_of(&app, input).await,
+            [format!(
+                "The codice fiscale does not match the provided {sibling}."
+            )],
+            "{sibling}"
+        );
+    }
+}
+
+#[laravel::test]
+async fn a_config_override_wins_over_a_siblings_locale() {
+    let app = support::app_with(
+        [
+            ("CODICEFISCALE_LOCALE", "en".to_owned()),
+            (
+                "CODICEFISCALE_MESSAGE_MISMATCH",
+                "Check :field against :attribute.".to_owned(),
+            ),
+        ],
+        |_| {},
+    );
+    let [nome, cognome, data_nascita, luogo_nascita, sesso] = one_mismatch("sesso");
+    let input = ItalianMatch {
+        codice_fiscale: "RSSMRA95E05H501W".into(),
+        nome,
+        cognome,
+        data_nascita,
+        luogo_nascita,
+        sesso,
+    };
+
+    assert_eq!(
+        support::messages_of(&app, input).await,
+        ["Check sesso against codice fiscale."]
     );
 }

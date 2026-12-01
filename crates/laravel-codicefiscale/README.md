@@ -52,6 +52,25 @@ Config section `CodiceFiscaleConfig`, read from the environment:
 
 `CodiceFiscaleRule` checks format, check character and semantics (birth date and Attributable birthplace code). Messages come in English and Italian and use `:attribute`. It returns a single message, so when a code fails several checks the message holds one sentence per failure, in the core's order. The reference date is today's UTC date from the framework's clock.
 
+### A locale per rule
+
+The framework has no request locale, so messages use `CODICEFISCALE_LOCALE` for the whole app. To write one rule's messages in another language, give the rule a `Locale`. The locale is part of the input type's rules, so a form offered in both languages needs one input type per language. It overrides the configured locale for that rule only, and a `CODICEFISCALE_MESSAGE_<KEY>` override still wins over the built-in message. `CodiceFiscaleMatchRule` takes it too, one per sibling entry:
+
+```rust,no_run
+use laravel_codicefiscale::{CodiceFiscaleMatchRule, CodiceFiscaleRule, Locale};
+
+#[laravel::input]
+struct Registration {
+    #[validate(
+        required,
+        CodiceFiscaleRule::new().locale(Locale::It),
+        CodiceFiscaleMatchRule::first_name("nome").locale(Locale::It)
+    )]
+    codice_fiscale: String,
+    nome: Option<String>,
+}
+```
+
 ### Matching against other input fields
 
 To reject a code that belongs to someone else, add one `CodiceFiscaleMatchRule` entry per sibling field next to `CodiceFiscaleRule`; the argument is the sibling's name in your input:
