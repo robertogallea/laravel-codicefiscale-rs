@@ -34,3 +34,7 @@ serde_json = "1"
 # the test targets with `sources`, `serde` and `fake` on, without `required-features` silently
 # skipping them. Dev-dependencies never reach a normal build.
 codicefiscale = { path = ".", features = ["sources", "serde", "fake"] }
+
+[package.metadata.docs.rs]
+# docs.rs documents every optional feature (sources, serde, fake).
+all-features = true
