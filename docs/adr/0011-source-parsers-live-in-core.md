@@ -1,0 +1,3 @@
+# Birthplace source parsers live in the core, behind a feature; only downloading is in the adapter
+
+In PHP every importer is Laravel-only. In the Rust port, turning ANPR, MAECI and ISTAT source bytes into `BirthPlace` records is a core concern, behind the `sources` Cargo feature. This covers source priority between ANPR and ISTAT suppressed comuni (ADR-0007) and between MAECI and ISTAT historical countries (ADR-0006), plus the fixed list of retired codes (ADR-0004). Source priority and the retired list are domain rules, not framework glue, and users who don't use Laravel need the same dataset. Network I/O stays out of the core: the adapter's update command downloads the sources with the framework's HTTP client and passes the bytes to the core.
