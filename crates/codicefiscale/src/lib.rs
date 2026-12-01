@@ -17,16 +17,25 @@ mod birthplace;
 pub mod checksum;
 mod codice_fiscale;
 mod dataset;
+mod gender;
 mod omocodia;
+mod parser;
 mod place_name;
 mod repository;
 #[cfg(feature = "sources")]
 pub mod sources;
+mod validator;
 
 pub use birthplace::{BirthPlace, BirthPlaceCode, CountryCode, ParseCodeError};
 pub use checksum::CheckCharacterError;
 pub use codice_fiscale::{CodiceFiscale, ParseCodiceFiscaleError};
 pub use dataset::{BirthPlaceDataset, DatasetError, DatasetHeader, FORMAT_VERSION};
+pub use gender::Gender;
 pub use omocodia::{OMOCODIA_POSITIONS, OmocodiaPositions};
+pub use parser::{
+    BirthDateResolutionContext, BirthDateResolver, DefaultBirthDateResolver, ParsedCodiceFiscale,
+    Parser,
+};
 pub use place_name::normalize_place_name;
 pub use repository::{BirthPlaceRepository, InMemoryBirthPlaceRepository, attributable_era};
+pub use validator::{ValidationError, ValidationResult, Validator};

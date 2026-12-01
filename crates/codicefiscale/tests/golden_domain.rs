@@ -1,5 +1,5 @@
-//! Runs the birthplace sections of the domain golden corpus (`dataset`,
-//! `birthplaces`, `name_search`) against the public API (ADR-0009).
+//! Runs the sections of the domain golden corpus (`dataset`, `birthplaces`,
+//! `name_search`, `parsing`, `validation`) against the public API (ADR-0009).
 //!
 //! The corpus lives at `tests/golden/domain.json` in the workspace root and is
 //! exported from the PHP package; it is never edited by hand. The repository
@@ -10,9 +10,11 @@
 //! test through the crate's self-referencing dev-dependency.
 
 use codicefiscale::sources::{Download, SourceFiles, build_dataset};
+use std::sync::Arc;
+
 use codicefiscale::{
-    BirthPlace, BirthPlaceCode, BirthPlaceDataset, BirthPlaceRepository,
-    InMemoryBirthPlaceRepository,
+    BirthPlace, BirthPlaceCode, BirthPlaceDataset, BirthPlaceRepository, CodiceFiscale,
+    DefaultBirthDateResolver, InMemoryBirthPlaceRepository, Parser, ValidationError, Validator,
 };
 use jiff::civil::Date;
 use serde_json::{Value, json};
@@ -234,5 +236,121 @@ fn name_search() {
             case["results"],
             "search {query:?} on {on:?} limit {limit:?}"
         );
+    }
+}
+
+/// The parser a `parsing` or `validation` case ran with: the default resolver
+/// at the case's reference date and maximum age, over the shared repository.
+fn parser_for(case: &Value, repository: &Arc<dyn BirthPlaceRepository>) -> Parser {
+    let max_age = u32::try_from(case["max_age"].as_u64().expect("max_age")).unwrap();
+    Parser::with_resolver(
+        Arc::clone(repository),
+        DefaultBirthDateResolver::new(date(&case["reference_date"])).with_max_age(max_age),
+    )
+}
+
+fn shared_repository() -> Arc<dyn BirthPlaceRepository> {
+    Arc::new(repository())
+}
+
+#[test]
+fn parsing() {
+    let corpus = corpus();
+    let repository = shared_repository();
+    let cases = section(&corpus, "parsing");
+    assert_eq!(cases.len(), 78);
+    for case in &cases {
+        let input = case["input"].as_str().unwrap();
+        let cf: CodiceFiscale = input
+            .parse()
+            .unwrap_or_else(|e| panic!("{input:?} is not structurally valid: {e}"));
+        let parsed = parser_for(case, &repository).parse(&cf);
+        let label = format!("{input} (reference date {})", case["reference_date"]);
+
+        assert_eq!(
+            json!(parsed.surname_code()),
+            case["surname_code"],
+            "surname code, {label}"
+        );
+        assert_eq!(
+            json!(parsed.name_code()),
+            case["name_code"],
+            "name code, {label}"
+        );
+        assert_eq!(
+            json!(parsed.gender().as_str()),
+            case["gender"],
+            "gender, {label}"
+        );
+        assert_eq!(
+            json!(parsed.birth_month()),
+            case["birth_month"],
+            "month, {label}"
+        );
+        assert_eq!(json!(parsed.birth_day()), case["birth_day"], "day, {label}");
+        assert_eq!(
+            json!(parsed.birth_place_code().as_str()),
+            case["birth_place_code"],
+            "birthplace code, {label}"
+        );
+        assert_eq!(
+            json!(parsed.is_omocodia()),
+            case["is_omocodia"],
+            "omocodia, {label}"
+        );
+        assert_eq!(
+            json!(parsed.possible_birth_years()),
+            case["possible_birth_years"],
+            "possible years, {label}"
+        );
+        assert_eq!(
+            json!(parsed.birth_date().map(|d| d.to_string())),
+            case["birth_date"],
+            "birth date, {label}"
+        );
+        assert_eq!(
+            json!(parsed.birth_year()),
+            case["birth_year"],
+            "birth year, {label}"
+        );
+        assert_eq!(
+            parsed.birth_place().map(record).unwrap_or(Value::Null),
+            case["birth_place"],
+            "birthplace, {label}"
+        );
+    }
+}
+
+#[test]
+fn validation() {
+    let corpus = corpus();
+    let mapping = &corpus["header"]["validation_error_mapping"];
+    // PHP's `birth_place_not_valid_on_date` is `birth_place_not_attributable`.
+    assert_eq!(
+        mapping["birth_place_not_valid_on_date"],
+        ValidationError::BirthPlaceNotAttributable.as_str()
+    );
+    let repository = shared_repository();
+    let cases = section(&corpus, "validation");
+    assert_eq!(cases.len(), 42);
+    for case in &cases {
+        let input = case["input"].as_str().unwrap();
+        let validator = Validator::with_parser(parser_for(case, &repository));
+        let result = validator.validate(input);
+
+        let errors: Vec<&str> = result.errors().iter().map(|e| e.as_str()).collect();
+        let expected: Vec<&str> = case["errors"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|e| {
+                mapping[e.as_str().unwrap()]
+                    .as_str()
+                    .unwrap_or_else(|| e.as_str().unwrap())
+            })
+            .collect();
+        let label = format!("{input:?} (reference date {})", case["reference_date"]);
+        assert_eq!(errors, expected, "errors, {label}");
+        assert_eq!(json!(result.is_valid()), case["valid"], "valid, {label}");
     }
 }
