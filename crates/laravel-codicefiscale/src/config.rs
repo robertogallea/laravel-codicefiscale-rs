@@ -115,7 +115,8 @@ impl CodiceFiscaleConfig {
                 .get("CODICEFISCALE_DATASET_PATH")
                 .unwrap_or_else(|| config.app.storage_path("codicefiscale/places.json")),
             max_age: env.get("CODICEFISCALE_MAX_AGE").unwrap_or(
-                codicefiscale::DefaultBirthDateResolver::new(jiff::civil::Date::ZERO).max_age(),
+                codicefiscale::DefaultBirthDateResolver::new(laravel::time::civil::Date::ZERO)
+                    .max_age(),
             ),
             locale: env.get("CODICEFISCALE_LOCALE").unwrap_or_default(),
             messages: MessageKey::ALL

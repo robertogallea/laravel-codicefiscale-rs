@@ -29,13 +29,6 @@ impl CodiceFiscaleRule {
     }
 }
 
-/// Today's date in UTC from the framework's clock, as the core's `jiff` date.
-/// (The framework uses jiff 1.x and the core 0.2, so the types differ.)
-fn today() -> jiff::civil::Date {
-    let today = laravel::now().date();
-    jiff::civil::date(today.year(), today.month(), today.day())
-}
-
 impl ValidationRule for CodiceFiscaleRule {
     async fn validate(&self, field: &Field<'_>) -> Result<(), RuleError> {
         let config = laravel::config();
@@ -52,7 +45,7 @@ impl ValidationRule for CodiceFiscaleRule {
 
         let validator = Validator::with_parser(Parser::with_resolver(
             Arc::clone(&repository) as _,
-            DefaultBirthDateResolver::new(today()).with_max_age(config.max_age),
+            DefaultBirthDateResolver::new(laravel::now().date()).with_max_age(config.max_age),
         ));
 
         let value = field.value.and_then(|value| value.as_str());

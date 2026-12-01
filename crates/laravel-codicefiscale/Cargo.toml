@@ -12,7 +12,6 @@ codicefiscale = { path = "../codicefiscale", features = ["sources"] }
 # No default features: the adapter needs neither Inertia nor MiniJinja, and
 # never a database (the dataset is a file, not a table).
 laravel-rust = { version = "0.1.2", default-features = false }
-jiff = { version = "0.2", default-features = false }
 tracing = "0.1"
 
 [dev-dependencies]

@@ -501,7 +501,7 @@ dependencies = [
  "codicefiscale",
  "csv",
  "fake",
- "jiff 0.2.46",
+ "jiff 1.0.3",
  "serde",
  "serde_json",
 ]
@@ -1502,7 +1502,6 @@ name = "laravel-codicefiscale"
 version = "0.1.0"
 dependencies = [
  "codicefiscale",
- "jiff 0.2.46",
  "laravel-rust",
  "serde",
  "serde_json",

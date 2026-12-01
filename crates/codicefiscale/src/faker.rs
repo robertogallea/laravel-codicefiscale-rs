@@ -114,7 +114,7 @@ impl CodiceFiscaleFaker {
 
     fn reference(&self) -> Date {
         self.reference_date
-            .unwrap_or_else(|| Timestamp::now().to_zoned(TimeZone::UTC).date())
+            .unwrap_or_else(|| Timestamp::now().to_zoned_datetime(TimeZone::UTC).date())
     }
 
     /// A random person born in one of the [`known_birth_places`].
