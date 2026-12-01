@@ -4,7 +4,7 @@
         "corpus": "domain",
         "package": "robertogallea/laravel-codicefiscale",
         "package_version": "3.2.0",
-        "git_commit": "288b670b0ed08d8daa2b308894850485b26800f3",
+        "git_commit": "62ef7c0a13d604089e7a636da27129c1a9d80fc3",
         "working_tree_dirty": false,
         "error_identifiers": {
             "InvalidBirthPlaceCodeException": "Building a Person for generation with a birthplace code that is not a letter and three digits."
@@ -53,13 +53,13 @@
             "max_age": "the maximum age, in whole years elapsed, as of the reference date, for a birth date to be plausible",
             "name_search_order": "as the package returns it: open-ended eras first, then later valid_to, then later valid_from; cases whose order that key does not determine are not exported"
         },
-        "validation_error_mapping": {
-            "invalid_format": "invalid_format",
-            "invalid_checksum": "invalid_checksum",
-            "invalid_date": "invalid_date",
-            "unknown_birth_place": "unknown_birth_place",
-            "birth_place_not_valid_on_date": "birth_place_not_attributable"
-        },
+        "validation_error_names": [
+            "invalid_format",
+            "invalid_checksum",
+            "invalid_date",
+            "unknown_birth_place",
+            "birth_place_not_attributable"
+        ],
         "validation_error_order": "invalid_format alone for a malformed string; otherwise invalid_checksum, invalid_date, then unknown_birth_place or birth_place_not_attributable"
     },
     "sections": {

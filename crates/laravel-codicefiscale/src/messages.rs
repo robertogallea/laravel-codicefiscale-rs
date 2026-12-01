@@ -4,8 +4,8 @@
 use crate::config::Locale;
 
 /// A message key: the validation failures of the core plus `mismatch`
-/// (ADR-0015). Keys are the PHP package's, with PHP's
-/// `birth_place_not_valid_on_date` renamed.
+/// (ADR-0015). Keys are the PHP package's (its pre-3.3
+/// `birth_place_not_valid_on_date` is `birth_place_not_attributable`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum MessageKey {
     /// Not a structurally valid codice fiscale.

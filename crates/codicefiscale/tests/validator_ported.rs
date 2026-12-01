@@ -1,7 +1,7 @@
 //! Hand-ported PHP unit tests (`ValidatorTest`, `ValidationResultTest`) run
 //! through the public API. Where they disagree with the golden corpus, the
-//! corpus wins (ADR-0009). PHP's `birth_place_not_valid_on_date` is
-//! `BirthPlaceNotAttributable` here (ADR-0015).
+//! corpus wins (ADR-0009). PHP's `ValidationError::BirthPlaceNotAttributable`
+//! (named `birth_place_not_valid_on_date` before 3.3) is the same here.
 
 use std::sync::Arc;
 

@@ -192,7 +192,7 @@ Behaviour matches the PHP package, proven by the golden corpus in the repository
 
 | Release | PHP version | PHP commit |
 |---|---|---|
-| 0.1.x | 3.2.0 | `288b670b0ed08d8daa2b308894850485b26800f3` |
+| 0.1.x | 3.2.0 | `62ef7c0a13d604089e7a636da27129c1a9d80fc3` |
 
 Differences from PHP are listed in the [repository README](https://github.com/robertogallea/laravel-codicefiscale-rs#differences-from-php).
 

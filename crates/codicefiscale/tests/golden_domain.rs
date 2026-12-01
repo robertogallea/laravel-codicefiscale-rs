@@ -326,11 +326,17 @@ fn parsing() {
 #[test]
 fn validation() {
     let corpus = corpus();
-    let mapping = &corpus["header"]["validation_error_mapping"];
-    // PHP's `birth_place_not_valid_on_date` is `birth_place_not_attributable`.
+    // PHP emits its own `ValidationError` values (no renaming since 3.3).
+    assert!(corpus["header"].get("validation_error_mapping").is_none());
     assert_eq!(
-        mapping["birth_place_not_valid_on_date"],
-        ValidationError::BirthPlaceNotAttributable.as_str()
+        corpus["header"]["validation_error_names"],
+        json!([
+            ValidationError::InvalidFormat.as_str(),
+            ValidationError::InvalidChecksum.as_str(),
+            ValidationError::InvalidDate.as_str(),
+            ValidationError::UnknownBirthPlace.as_str(),
+            ValidationError::BirthPlaceNotAttributable.as_str(),
+        ])
     );
     let repository = shared_repository();
     let cases = section(&corpus, "validation");
@@ -345,11 +351,7 @@ fn validation() {
             .as_array()
             .unwrap()
             .iter()
-            .map(|e| {
-                mapping[e.as_str().unwrap()]
-                    .as_str()
-                    .unwrap_or_else(|| e.as_str().unwrap())
-            })
+            .map(|e| e.as_str().unwrap())
             .collect();
         let label = format!("{input:?} (reference date {})", case["reference_date"]);
         assert_eq!(errors, expected, "errors, {label}");
