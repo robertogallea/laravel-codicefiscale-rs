@@ -11,7 +11,7 @@ This is a Cargo workspace with two crates (ADR-0008):
 
 ## Parity target
 
-Behaviour matches PHP `robertogallea/laravel-codicefiscale` **3.2.0**, commit `2ae8b74208f02208efdd77fdf228872e09677155`, the version recorded in the header of the golden corpus in `tests/golden/`. Every corpus case is asserted by the Rust tests (ADR-0009); regenerating the corpus from PHP is the only way to change what parity means.
+Behaviour matches PHP `robertogallea/laravel-codicefiscale` **3.2.0**, commit `288b670b0ed08d8daa2b308894850485b26800f3`, the version recorded in the header of the golden corpus in `tests/golden/`. Every corpus case is asserted by the Rust tests (ADR-0009); regenerating the corpus from PHP is the only way to change what parity means.
 
 ## Core usage
 

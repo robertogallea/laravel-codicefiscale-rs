@@ -1,9 +1,10 @@
 {
     "header": {
         "corpus_format_version": 1,
+        "corpus": "structural",
         "package": "robertogallea/laravel-codicefiscale",
         "package_version": "3.2.0",
-        "git_commit": "2ae8b74208f02208efdd77fdf228872e09677155",
+        "git_commit": "288b670b0ed08d8daa2b308894850485b26800f3",
         "working_tree_dirty": false,
         "error_identifiers": {
             "InvalidCodiceFiscaleException": "CodiceFiscale::from() on a string that is not structurally valid."
