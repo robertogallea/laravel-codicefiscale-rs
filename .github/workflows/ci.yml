@@ -125,3 +125,15 @@ jobs:
             echo "a database driver leaked into the adapter's fake feature" >&2
             exit 1
           fi
+
+  # The adapter has to package and build on its own, against the published
+  # core (issue #17). The dry run verifies the packaged crate from the
+  # crates.io copy of `codicefiscale`, so it fails if the adapter needs a core
+  # API that is not released yet. It never uploads anything.
+  publish-dry-run:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - run: cargo package --list -p laravel-codicefiscale
+      - run: cargo publish --dry-run -p laravel-codicefiscale
