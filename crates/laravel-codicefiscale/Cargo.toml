@@ -7,6 +7,9 @@ license.workspace = true
 repository.workspace = true
 rust-version = "1.99"
 readme = "README.md"
+# The tests read the golden corpus and fixtures at the workspace root, which
+# the packaged crate does not carry.
+exclude = ["tests"]
 
 [features]
 # The model column types (ADR-0012). It turns on the framework's `database`
@@ -26,7 +29,7 @@ fake = ["laravel-rust/database", "codicefiscale/fake"]
 sqlite = ["laravel-rust/database-sqlite"]
 
 [dependencies]
-codicefiscale = { path = "../codicefiscale", features = ["sources"] }
+codicefiscale = { path = "../codicefiscale", version = "0.1.0", features = ["sources"] }
 # No default features: the adapter needs neither Inertia nor MiniJinja, and
 # never a database (the dataset is a file, not a table).
 laravel-rust = { version = "0.1.2", default-features = false }
