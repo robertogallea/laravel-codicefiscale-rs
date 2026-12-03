@@ -1,6 +1,6 @@
 [package]
 name = "codicefiscale"
-version = "0.1.0"
+version = "0.1.1"
 description = "Framework-agnostic Italian codice fiscale parsing, validation and omocodia handling"
 edition.workspace = true
 license.workspace = true

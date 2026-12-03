@@ -189,7 +189,7 @@ impl PersonFactory {
 }
 ```
 
-Birth dates fall in the last 100 years as of the framework clock's today. `fake_codice_fiscale_on(fake, date)` pins the reference date.
+Birth dates fall in the last 100 years as of the framework clock's today. `fake_codice_fiscale_on(fake, date)` pins the reference date. Only the birthplaces already valid on that date are drawn (Venezia from 1999-04-17, Torino from 1889-08-12), and for a date from 1900 on birth dates are never before 1900-01-01; for a date from 2000-01-01 on the codici fiscali are the same as in 0.1.0. A date before 1889-08-12, when no birthplace is valid yet, panics: "faker: reference date YYYY-MM-DD is before 1889-08-12, the earliest date a known birthplace is valid from".
 
 ## Agent skill
 

@@ -1,6 +1,6 @@
 [package]
 name = "laravel-codicefiscale"
-version = "0.1.0"
+version = "0.1.1"
 description = "Laravel for Rust adapter for the codicefiscale crate"
 edition.workspace = true
 license.workspace = true
@@ -29,7 +29,7 @@ fake = ["laravel-rust/database", "codicefiscale/fake"]
 sqlite = ["laravel-rust/database-sqlite"]
 
 [dependencies]
-codicefiscale = { path = "../codicefiscale", version = "0.1.0", features = ["sources"] }
+codicefiscale = { path = "../codicefiscale", version = "0.1.1", features = ["sources"] }
 # No default features: the adapter needs neither Inertia nor MiniJinja, and
 # never a database (the dataset is a file, not a table).
 laravel-rust = { version = "0.1.2", default-features = false }

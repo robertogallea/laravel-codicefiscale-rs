@@ -126,7 +126,7 @@ assert!(serde_json::from_str::<CodiceFiscale>("\"not a code\"").is_err());
 
 ### `fake`
 
-Builds on `fake` 5.1 (`rand` 0.10), the version Laravel for Rust uses. `Faker.fake::<CodiceFiscale>()` and `Person` generate structurally valid codici fiscali through the real `Generator`, with no dataset: the birthplace is one of ten fixed municipalities (`faker::known_birth_places()`: Roma H501, Milano F205, Napoli F839, Torino L219, Palermo G273, Genova D969, Bologna A944, Firenze D612, Bari A662, Venezia L736; PHP ADR-0007). Birth dates fall in the last 100 years and never before the place's current era. The same seed gives the same values; `Faker` uses today (UTC) as the reference date, so pin it with `CodiceFiscaleFaker::with_reference_date` for values that never change.
+Builds on `fake` 5.1 (`rand` 0.10), the version Laravel for Rust uses. `Faker.fake::<CodiceFiscale>()` and `Person` generate structurally valid codici fiscali through the real `Generator`, with no dataset: the birthplace is one of ten fixed municipalities (`faker::known_birth_places()`: Roma H501, Milano F205, Napoli F839, Torino L219, Palermo G273, Genova D969, Bologna A944, Firenze D612, Bari A662, Venezia L736; PHP ADR-0007). Birth dates fall in the last 100 years, never before the place's current era and, for a reference date from 1900 on, never before 1900-01-01 (a two-digit year does not resolve to the 1800s). Only the places already valid on the reference date are drawn, so an early date narrows the choice (Venezia from 1999-04-17, Torino from 1889-08-12); for a reference date from 2000-01-01 on the values are the same as in 0.1.0. The earliest supported reference date is 1889-08-12: an earlier one panics with a clear message, from `person`, `codice_fiscale` and `birth_date_range`. The same seed gives the same values; `Faker` uses today (UTC) as the reference date, so pin it with `CodiceFiscaleFaker::with_reference_date` for values that never change.
 
 ```rust
 use codicefiscale::CodiceFiscale;
@@ -141,6 +141,17 @@ let first: CodiceFiscale = faker.fake_with_rng(&mut StdRng::seed_from_u64(7));
 let again: CodiceFiscale = faker.fake_with_rng(&mut StdRng::seed_from_u64(7));
 assert_eq!(first, again);
 assert!(first.has_valid_check_character());
+```
+
+```rust,should_panic(expected = "reference date 1889-08-11 is before 1889-08-12")
+use codicefiscale::faker::CodiceFiscaleFaker;
+use fake::rand::SeedableRng;
+use fake::rand::rngs::StdRng;
+use jiff::civil::date;
+
+// No known birthplace is valid before 1889-08-12 (Torino).
+CodiceFiscaleFaker::with_reference_date(date(1889, 8, 11))
+    .codice_fiscale(&mut StdRng::seed_from_u64(1));
 ```
 
 A framework's own random source can rebuild the same recipe from public pieces (`known_birth_places`, `birth_date_range`, `Generator`); that is what the adapter's `fake_codice_fiscale` does with Laravel for Rust's `Faker`.
