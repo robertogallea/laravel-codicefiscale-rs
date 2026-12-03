@@ -17,7 +17,10 @@ Behaviour matches PHP `robertogallea/laravel-codicefiscale` **3.3.0**, commit `a
 
 | Release | PHP version | PHP commit |
 |---|---|---|
-| 0.1.x (both crates) | 3.3.0 | `a66afc919befbb6b8e5a038d39ee76759959687c` |
+| 0.1.0 (both crates) | 3.3.0 | `a66afc919befbb6b8e5a038d39ee76759959687c` |
+| 0.1.1 (both crates) | 3.3.0 | `a66afc919befbb6b8e5a038d39ee76759959687c` |
+
+0.1.1 changes no parity behaviour: it fixes the fake generators (`faker::birth_date_range`, `CodiceFiscaleFaker`, `fake_codice_fiscale_on`) for a reference date before some birthplaces' current eras or before 1900, and makes a reference date before 1889-08-12 panic with a clear message. Output for a reference date from 2000-01-01 on is unchanged.
 
 ### Differences from PHP
 

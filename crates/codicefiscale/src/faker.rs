@@ -51,6 +51,10 @@ use crate::generator::{Generator, Person};
 /// 120-year window, so a generated code always parses back to its own date.
 const MAX_FAKE_AGE_YEARS: i64 = 100;
 
+/// The first day a two-digit year can resolve to: the parser tries only 19xx
+/// and 20xx.
+const FIRST_RESOLVABLE_DATE: Date = jiff::civil::date(1900, 1, 1);
+
 /// The ten municipalities fake codici fiscali are born in: Roma, Milano,
 /// Napoli, Torino, Palermo, Genova, Bologna, Firenze, Bari and Venezia, each
 /// as its current domestic era.
@@ -81,13 +85,54 @@ pub fn known_birth_places() -> Vec<BirthPlace> {
 }
 
 /// The inclusive range a fake birth date at `place` is drawn from, as seen
-/// from `reference`: the last 100 years, and never before the place's current
-/// era began.
+/// from `reference`: the last 100 years, never before the place's current era
+/// began and, for a `reference` on or after 1900-01-01, never before
+/// 1900-01-01 (a two-digit year never resolves to the 1800s, so an earlier
+/// birth date would not parse back). For a `reference` before 1900 the range
+/// keeps its earlier start.
+///
+/// # Panics
+///
+/// When `reference` is before the place's current era began
+/// ([`BirthPlace::valid_from`]): no birth date is possible then, and the range
+/// would run backwards. Draw the place among those already valid on
+/// `reference` first, as [`CodiceFiscaleFaker`] does.
 pub fn birth_date_range(place: &BirthPlace, reference: Date) -> (Date, Date) {
+    assert!(
+        place.valid_from() <= reference,
+        "faker: reference date {reference} is before {}, the date birthplace {} is valid from",
+        place.valid_from(),
+        place.code()
+    );
     let hundred_years_ago = reference
         .checked_sub(Span::new().years(MAX_FAKE_AGE_YEARS))
         .unwrap_or(Date::MIN);
-    (place.valid_from().max(hundred_years_ago), reference)
+    let mut from = place.valid_from().max(hundred_years_ago);
+    if reference >= FIRST_RESOLVABLE_DATE {
+        from = from.max(FIRST_RESOLVABLE_DATE);
+    }
+    (from, reference)
+}
+
+/// The [`known_birth_places`] already valid on `reference`, in their order.
+///
+/// # Panics
+///
+/// When none is: `reference` is before the earliest era start.
+fn places_valid_on(reference: Date) -> Vec<BirthPlace> {
+    let all = known_birth_places();
+    let earliest = all
+        .iter()
+        .map(BirthPlace::valid_from)
+        .min()
+        .expect("the known birth places are not empty");
+    assert!(
+        reference >= earliest,
+        "faker: reference date {reference} is before {earliest}, the earliest date a known birthplace is valid from"
+    );
+    all.into_iter()
+        .filter(|place| place.valid_from() <= reference)
+        .collect()
 }
 
 /// Configuration for generating fake codici fiscali with
@@ -106,6 +151,11 @@ impl CodiceFiscaleFaker {
 
     /// A faker with a fixed reference date: the same seed then gives the same
     /// values on any day.
+    ///
+    /// Only the [`known_birth_places`] already valid on the reference date are
+    /// drawn, so an early date narrows the choice. The earliest supported
+    /// reference date is 1889-08-12 (Torino); drawing from a faker with an
+    /// earlier one panics (see [`person`](Self::person)).
     pub fn with_reference_date(reference_date: Date) -> Self {
         Self {
             reference_date: Some(reference_date),
@@ -117,16 +167,25 @@ impl CodiceFiscaleFaker {
             .unwrap_or_else(|| Timestamp::now().to_zoned_datetime(TimeZone::UTC).date())
     }
 
-    /// A random person born in one of the [`known_birth_places`].
+    /// A random person born in one of the [`known_birth_places`] that were
+    /// already valid on the reference date, on a date no later than it.
+    ///
+    /// # Panics
+    ///
+    /// When the reference date is before 1889-08-12, the earliest era start
+    /// among the known birth places, with the message "faker: reference date
+    /// YYYY-MM-DD is before 1889-08-12, the earliest date a known birthplace is
+    /// valid from".
     pub fn person<R: RngExt + ?Sized>(&self, rng: &mut R) -> Person {
-        let places = known_birth_places();
+        let reference = self.reference();
+        let places = places_valid_on(reference);
         let place = &places[rng.random_range(0..places.len())];
         let gender = if rng.random_bool(0.5) {
             Gender::Male
         } else {
             Gender::Female
         };
-        let (from, to) = birth_date_range(place, self.reference());
+        let (from, to) = birth_date_range(place, reference);
         let days = i64::from((to - from).get_days());
         let birth_date = from + rng.random_range(0..=days).days();
         let first_name: String = FirstName(IT_IT).fake_with_rng(rng);
@@ -141,6 +200,11 @@ impl CodiceFiscaleFaker {
     }
 
     /// A random, structurally valid codice fiscale.
+    ///
+    /// # Panics
+    ///
+    /// When the reference date is before 1889-08-12, as [`person`](Self::person)
+    /// does.
     pub fn codice_fiscale<R: RngExt + ?Sized>(&self, rng: &mut R) -> CodiceFiscale {
         Generator::new()
             .generate(&self.person(rng))

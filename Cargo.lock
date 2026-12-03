@@ -519,7 +519,7 @@ dependencies = [
 
 [[package]]
 name = "codicefiscale"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "calamine",
  "codicefiscale",
@@ -1640,7 +1640,7 @@ dependencies = [
 
 [[package]]
 name = "laravel-codicefiscale"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "codicefiscale",
  "laravel-codicefiscale",
